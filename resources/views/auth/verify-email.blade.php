@@ -1,31 +1,32 @@
 <x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('Thanks for signing up! Before getting started, could you verify your email address by clicking on the link we just emailed to you? If you didn\'t receive the email, we will gladly send you another.') }}
-    </div>
+    <h1 class="text-xl font-extrabold text-center mb-2">Подтвердите Email</h1>
+    <p class="text-xs text-gray-400 text-center mb-5 leading-relaxed">
+        Мы отправили ссылку для подтверждения на <strong class="text-white">{{ Auth::user()->email }}</strong>. Перейдите по ней, чтобы открыть доступ к тренировкам.
+    </p>
 
     @if (session('status') == 'verification-link-sent')
-        <div class="mb-4 font-medium text-sm text-green-600">
-            {{ __('A new verification link has been sent to the email address you provided during registration.') }}
-        </div>
+    <div class="alert-ok text-xs">
+        Новая ссылка подтверждения отправлена на вашу почту.
+    </div>
     @endif
 
-    <div class="mt-4 flex items-center justify-between">
+    <div class="stack-sm">
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf
-
-            <div>
-                <x-primary-button>
-                    {{ __('Resend Verification Email') }}
-                </x-primary-button>
-            </div>
-        </form>
-
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-
-            <button type="submit" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                {{ __('Log Out') }}
+            <button type="submit" class="btn btn-blue btn-full py-2.5">
+                Отправить письмо повторно
             </button>
         </form>
+
+        <div class="row-between pt-2 border-t border-zinc-800">
+            <a href="{{ route('profile.edit') }}" class="link-blue text-xs">Изменить Email</a>
+
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="bg-transparent border-0 text-xs text-gray-400 hover:text-white cursor-pointer">
+                    Выйти
+                </button>
+            </form>
+        </div>
     </div>
 </x-guest-layout>

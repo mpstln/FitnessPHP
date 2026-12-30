@@ -1,58 +1,115 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Fitness PHP
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Веб-приложение в тёмной теме для планирования силовых тренировок, отслеживания прогресса в зале, синхронизации с умными часами и автоматической выгрузки активностей в **Intervals.icu**.
 
-## About Laravel
+## Возможности
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **База упражнений:** каталог на 1 969+ упражнений с умным поиском, избранным, 2D-картой мышц (М/Ж), созданием своих упражнений и полным персональным переопределением базовых.
+- **Конструктор шаблонов:** настройка подходов, весов, повторений, времени отдыха и визуализация нагрузки по мышцам.
+- **Трекер тренировок:** онлайн-режим с офлайн-кэшем в `localStorage`, таймерами отдыха/подходов, плавающим виджетом и автообновлением рабочих весов в шаблоне.
+- **Календарь и почта:** планирование тренировок, подтверждение email и напоминания через Google Apps Script.
+- **Синхронизация с часами:** мульти-привязка любых умных часов по одноразовому 6-значному коду, компактная выдача шаблонов и двусторонний обмен данными с пульсом.
+- **Intervals.icu:** автоматическая генерация и отправка `.tcx`-файлов (`WeightTraining`) с пульсом, интервалами по упражнениям и расчётом RPE.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Стек технологий
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Backend:** PHP 8.3, Laravel 13, Laravel Sanctum
+- **Frontend:** Blade, Tailwind CSS, Alpine.js, Chart.js, Vite
+- **База данных:** MySQL 8 / TiDB Cloud (SQLite `:memory:` для тестов)
+- **Инфраструктура:** Docker (Nginx + PHP-FPM + Supervisord), GitHub Actions
 
-## Learning Laravel
+## API для подключения часов
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Любое клиентское приложение для умных часов подключается к серверу по HTTPS через **Laravel Sanctum** в 4 шага:
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+1. **Привязка устройства (`POST /api/watch/pair`)**
+   Пользователь берёт одноразовый 6-значный код в профиле на сайте (обновляется каждые 5 минут). Часы отправляют `{"code": "123456", "device": "My Watch"}` и получают постоянный Bearer-токен с правом `watch:sync`.
+2. **Загрузка шаблонов (`GET /api/watch/routines`)**
+   С заголовком `Authorization: Bearer <token>` часы получают компактный JSON со списком шаблонов (`t` — название, `ex` — упражнения с коротким именем `n`, отдыхом `rs` и подходами `s`: вес `w`, повторы `r`, время `d`, дистанция `km`, выполнено `c`).
+3. **Проверка активной тренировки (`GET /api/watch/active`)**
+   Возвращает текущую незавершённую тренировку (если она запущена с сайта или других часов) и флаг принудительной синхронизации (`sync: true`), если пользователь нажал «Синхронизировать» в профиле.
+4. **Синхронизация и завершение (`POST /api/watch/workouts/sync`)**
+   Часы отправляют прогресс или итог тренировки (`workout_id`, `routine_id`, `title`, `started_at_ts`, `finished`, `update_routine`, массив пульса `hr` и массив упражнений `ex`). При `finished: true` сервер пересчитывает статистику и выгружает тренировку в Intervals.icu.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## База данных и ресурсы
 
-## Agentic Development
+- [`database/data/exercises_merged.json`](database/data/exercises_merged.json) — русифицированный справочник упражнений с целевыми мышцами, инвентарём, техникой выполнения и сокращёнными названиями для экранов часов.
+- [`public/data/body-paths.json`](public/data/body-paths.json) — векторные контуры мышечных групп для мужской и женской моделей тела.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Структура проекта
 
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```text
+├── .github/workflows/          # CI (Pint + PHPUnit) и сборка Docker-образа
+├── app/
+│   ├── Console/Commands/       # Команда отправки напоминаний (workouts:send-reminders)
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   │   ├── Api/            # WatchApiController (REST API для умных часов)
+│   │   │   ├── Auth/           # Регистрация, вход, сброс пароля и верификация email
+│   │   │   └── ...             # Dashboard, Exercise, Routine, Workout, Calendar, Profile
+│   │   └── Requests/           # Валидация форм
+│   ├── Jobs/                   # Фоновая очередь отправки в Intervals.icu
+│   ├── Models/                 # Eloquent-модели и логика агрегации статистики
+│   └── Services/               # GasMailService (почта) и IntervalsIcuService (генератор .tcx)
+├── database/
+│   ├── data/                   # JSON-база упражнений
+│   ├── migrations/             # Миграции таблиц БД
+│   └── seeders/                # Сидер импорта упражнений
+├── docker/                     # Конфигурации Nginx и Supervisord
+├── public/                     # Статические ассеты, логотип и SVG-карта мышц
+├── resources/
+│   ├── css/fitness.css         # Дизайн-система на CSS-переменных
+│   ├── js/components/          # Модули Alpine.js
+│   └── views/                  # Blade-шаблоны
+├── routes/                     # web.php, api.php, auth.php, console.php
+└── tests/Feature/              # Автотесты
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Запуск проекта
 
-## Contributing
+### Локально
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+1. Клонируйте репозиторий и установите зависимости:
 
-## Code of Conduct
+   ```bash
+   git clone https://github.com/mpstln/FitnessPHP.git
+   cd FitnessPHP
+   composer install
+   npm install
+   ```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+2. Скопируйте `.env.example` в `.env`, сгенерируйте ключ и заполните параметры подключения (все необходимые переменные указаны в `.env.example`):
 
-## Security Vulnerabilities
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+3. Примените миграции и загрузите справочник упражнений:
 
-## License
+   ```bash
+   php artisan migrate --seed
+   ```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+4. Соберите фронтенд и запустите сервер:
+
+   ```bash
+   npm run build
+   php artisan serve
+   ```
+
+   *(Для фоновых повторов выгрузки в Intervals.icu дополнительно запустите `php artisan queue:work`).*
+
+### Через Docker
+
+```bash
+docker build -t fitness-php .
+docker run -p 8080:80 --env-file .env fitness-php
+```
+
+### Тесты и проверка стиля кода
+
+```bash
+php vendor/bin/pint --test
+php artisan test
+```

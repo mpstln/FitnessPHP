@@ -15,6 +15,10 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
+            $table->string('gender', 10)->default('male');
+            $table->text('avatar')->nullable();
+            $table->string('intervals_athlete_id', 50)->nullable();
+            $table->text('intervals_api_key')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();

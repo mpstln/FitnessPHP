@@ -3,14 +3,24 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.gas.url' => 'https://google.com',
+            'services.gas.token' => 'test-token',
+        ]);
+    }
 
     public function test_reset_password_link_screen_can_be_rendered(): void
     {
@@ -21,53 +31,67 @@ class PasswordResetTest extends TestCase
 
     public function test_reset_password_link_can_be_requested(): void
     {
-        Notification::fake();
+        Http::fake(['*' => Http::response('OK', 200)]);
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        Http::assertSent(fn (Request $request) => $request['to'] === $user->email
+            && str_contains($request['html'], '/reset-password/'));
     }
 
     public function test_reset_password_screen_can_be_rendered(): void
     {
-        Notification::fake();
+        $capturedHtml = '';
+        Http::fake([
+            '*' => function (Request $request) use (&$capturedHtml) {
+                $capturedHtml = $request['html'] ?? '';
+
+                return Http::response('OK', 200);
+            },
+        ]);
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get('/reset-password/'.$notification->token);
+        preg_match('/\/reset-password\/([a-zA-Z0-9]+)/', $capturedHtml, $matches);
+        $token = $matches[1] ?? '';
 
-            $response->assertStatus(200);
+        $this->assertNotEmpty($token);
 
-            return true;
-        });
+        $response = $this->get('/reset-password/'.$token);
+        $response->assertStatus(200);
     }
 
     public function test_password_can_be_reset_with_valid_token(): void
     {
-        Notification::fake();
+        $capturedHtml = '';
+        Http::fake([
+            '*' => function (Request $request) use (&$capturedHtml) {
+                $capturedHtml = $request['html'] ?? '';
+
+                return Http::response('OK', 200);
+            },
+        ]);
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $response = $this->post('/reset-password', [
-                'token' => $notification->token,
-                'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
-            ]);
+        preg_match('/\/reset-password\/([a-zA-Z0-9]+)/', $capturedHtml, $matches);
+        $token = $matches[1] ?? '';
 
-            $response
-                ->assertSessionHasNoErrors()
-                ->assertRedirect(route('login'));
+        $response = $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $user->email,
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
 
-            return true;
-        });
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('login'));
     }
 }

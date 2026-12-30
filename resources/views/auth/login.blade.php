@@ -1,47 +1,41 @@
 <x-guest-layout>
-    <!-- Session Status -->
+    <h1 class="text-xl font-extrabold text-center mb-1">Вход в аккаунт</h1>
+    <p class="text-xs text-gray-400 text-center mb-5">Введите данные для синхронизации тренировок</p>
+
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
-    <form method="POST" action="{{ route('login') }}">
+    <form method="POST" action="{{ route('login') }}" class="stack-md">
         @csrf
 
-        <!-- Email Address -->
         <div>
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
+            <x-input-label for="email" value="Email" />
+            <x-text-input id="email" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
+            <x-input-error :messages="$errors->get('email')" class="mt-1.5" />
         </div>
 
-        <!-- Password -->
-        <div class="mt-4">
-            <x-input-label for="password" :value="__('Password')" />
-
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="current-password" />
-
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+        <div>
+            <x-input-label for="password" value="Пароль" />
+            <x-text-input id="password" type="password" name="password" required autocomplete="current-password" />
+            <x-input-error :messages="$errors->get('password')" class="mt-1.5" />
         </div>
 
-        <!-- Remember Me -->
-        <div class="block mt-4">
-            <label for="remember_me" class="inline-flex items-center">
-                <input id="remember_me" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" name="remember">
-                <span class="ms-2 text-sm text-gray-600">{{ __('Remember me') }}</span>
+        <div class="row-between">
+            <label for="remember_me" class="inline-flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+                <input id="remember_me" type="checkbox" class="rounded border-zinc-700 bg-zinc-900 text-sky-500" name="remember">
+                <span>Запомнить меня</span>
             </label>
-        </div>
 
-        <div class="flex items-center justify-end mt-4">
             @if (Route::has('password.request'))
-                <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('password.request') }}">
-                    {{ __('Forgot your password?') }}
-                </a>
+            <a class="link-blue text-xs" href="{{ route('password.request') }}">Забыли пароль?</a>
             @endif
-
-            <x-primary-button class="ms-3">
-                {{ __('Log in') }}
-            </x-primary-button>
         </div>
+
+        <button type="submit" class="btn btn-blue btn-full py-3 text-sm">Войти</button>
+
+        @if (Route::has('register'))
+        <div class="text-center text-xs text-gray-400 pt-2 border-t border-zinc-800">
+            Нет аккаунта? <a href="{{ route('register') }}" class="link-blue text-xs">Зарегистрироваться</a>
+        </div>
+        @endif
     </form>
 </x-guest-layout>
