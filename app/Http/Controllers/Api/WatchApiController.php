@@ -188,6 +188,9 @@ class WatchApiController extends Controller
         $startedAt = Carbon::createFromTimestamp($validated['started_at_ts'], config('app.timezone'));
 
         if (! $workout) {
+            $clientStarted = Carbon::createFromTimestamp($validated['started_at_ts'], config('app.timezone'));
+            $startedAt = abs(now()->diffInSeconds($clientStarted, false)) > 120 ? now() : $clientStarted;
+
             $workout = new Workout([
                 'user_id' => $userId,
                 'routine_id' => $validated['routine_id'] ?? null,
@@ -251,6 +254,7 @@ class WatchApiController extends Controller
             return response()->json([
                 'workout_id' => $workout->id,
                 'status' => 'in_progress',
+                'st' => $workout->started_at->timestamp,
                 'ut' => $workout->updated_at->timestamp,
             ]);
         }
