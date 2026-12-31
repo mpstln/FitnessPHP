@@ -18,37 +18,43 @@
         @method('patch')
 
         {{-- Аватар профиля --}}
-        <div class="flex items-center gap-4">
-            <span class="avatar-circle !w-16 !h-16 !text-2xl overflow-hidden shrink-0">
-                <template x-if="preview && !removeAvatar">
-                    <img :src="preview" alt="Avatar" class="w-full h-full object-cover">
-                </template>
-                <template x-if="!preview || removeAvatar">
-                    <span>{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                </template>
-            </span>
+        <div>
+            <div class="flex items-center gap-4">
+                <span class="avatar-circle !w-16 !h-16 !text-2xl overflow-hidden shrink-0">
+                    <template x-if="preview && !removeAvatar">
+                        <img :src="preview" alt="Avatar" class="w-full h-full object-cover">
+                    </template>
+                    <template x-if="!preview || removeAvatar">
+                        <span>{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                    </template>
+                </span>
 
-            <div class="space-y-1.5">
-                <label class="btn btn-gray btn-sm cursor-pointer">
-                    Выбрать фото
-                    <input
-                        type="file"
-                        name="avatar"
-                        accept="image/*"
-                        class="hidden"
-                        @change="onFileChange($event)">
-                </label>
+                <div class="row-gap">
+                    <label class="btn btn-gray btn-sm cursor-pointer">
+                        Выбрать фото
+                        <input
+                            type="file"
+                            name="avatar"
+                            accept="image/*"
+                            class="hidden"
+                            @change="onFileChange($event)">
+                    </label>
 
-                <template x-if="preview && !removeAvatar">
-                    <div>
-                        <input type="hidden" name="remove_avatar" :value="removeAvatar ? 1 : 0">
-                        <button type="button" @click="removeAvatar = true" class="text-xs text-red-400 hover:underline bg-transparent border-0 p-0 cursor-pointer">
-                            Удалить фото
+                    <input type="hidden" name="remove_avatar" :value="removeAvatar ? 1 : 0">
+
+                    <template x-if="preview && !removeAvatar">
+                        <button
+                            type="button"
+                            @click="removeAvatar = true"
+                            class="btn btn-red btn-sm !px-2"
+                            title="Удалить фото">
+                            <x-icon name="trash" :size="15" />
                         </button>
-                    </div>
-                </template>
-                <x-input-error class="mt-1" :messages="$errors->get('avatar')" />
+                    </template>
+                </div>
             </div>
+
+            <x-input-error class="mt-1.5" :messages="$errors->get('avatar')" />
         </div>
 
         <div>

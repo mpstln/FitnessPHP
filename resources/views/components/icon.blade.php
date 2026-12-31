@@ -32,6 +32,10 @@
     <path d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" />
     @break
 
+    @case('download')
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+    @break
+
     @case('dots')
     <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
     <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />

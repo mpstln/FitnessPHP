@@ -185,7 +185,7 @@ class WatchApiController extends Controller
             ? Workout::where('user_id', $userId)->find($validated['workout_id'])
             : Workout::where('user_id', $userId)->where('status', 'in_progress')->latest('started_at')->first();
 
-        $startedAt = Carbon::createFromTimestamp($validated['started_at_ts']);
+        $startedAt = Carbon::createFromTimestamp($validated['started_at_ts'], config('app.timezone'));
 
         if (! $workout) {
             $workout = new Workout([

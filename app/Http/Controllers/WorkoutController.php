@@ -13,6 +13,7 @@ use App\Services\IntervalsIcuService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -271,6 +272,20 @@ class WorkoutController extends Controller
         $workout->delete();
 
         return redirect()->route('dashboard')->with('status', 'Тренировка удалена');
+    }
+
+    public function download(Request $request, Workout $workout, IntervalsIcuService $intervals): Response
+    {
+        abort_if($workout->user_id !== $request->user()->id || $workout->status !== 'completed', 403);
+
+        $tcx = $intervals->buildTcx($workout);
+        $date = $workout->started_at->format('Y-m-d');
+        $filename = "workout_{$date}_{$workout->id}.tcx";
+
+        return response($tcx, 200, [
+            'Content-Type' => 'application/vnd.garmin.tcx+xml',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
     }
 
     public function syncIntervals(Request $request, Workout $workout, IntervalsIcuService $intervals): RedirectResponse

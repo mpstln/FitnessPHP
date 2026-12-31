@@ -90,27 +90,30 @@ body.hevy-body {
 
 /* Сетки и выравнивание */
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-.grid-2-asym { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; align-items: start; }
-.grid-2-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid-2-asym { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.grid-2-eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .stack-sm { display: grid; gap: 8px; }
 .stack-md { display: grid; gap: 14px; }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-gap form { margin: 0; display: inline-flex; }
 
 /* Универсальные кнопки */
 .btn {
-    padding: 9px 16px; border-radius: var(--radius-btn); font-size: 13px; font-weight: 700;
-    cursor: pointer; border: 1px solid transparent; display: inline-flex; align-items: center;
-    justify-content: center; gap: 6px; text-decoration: none; line-height: 1.2;
+    box-sizing: border-box; height: 36px; padding: 0 16px; border-radius: var(--radius-btn);
+    font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    text-decoration: none; line-height: 1; white-space: nowrap;
     transition: all 0.18s var(--ease);
 }
 .btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.55; cursor: wait; }
-.btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
-.btn-pill { border-radius: 999px; padding: 9px 20px; font-size: 14px; }
-.btn-lg { padding: 14px 32px; font-size: 16px; border-radius: 12px; }
+.btn-sm { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
+.btn-pill { height: 38px; border-radius: 999px; padding: 0 20px; font-size: 14px; }
+.btn-lg { height: 48px; padding: 0 32px; font-size: 16px; border-radius: 12px; }
 .btn-full { width: 100%; }
+
 .btn-blue { background: var(--accent); color: #fff; }
 .btn-blue:hover { background: var(--accent-hover); box-shadow: 0 6px 20px rgba(29, 140, 248, 0.35); }
 .btn-green, .btn-green-bright { background: var(--success); color: var(--success-text); }
@@ -165,7 +168,7 @@ body.hevy-body {
 .rt-topbar-in, .wk-top-in { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .wk-top-in, .wk-wrap { max-width: 860px; margin: 0 auto; }
 .wk-wrap { padding: 16px; }
-.rt-grid { max-width: 1120px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; align-items: start; }
+.rt-grid { max-width: 1120px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .rt-title { background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--text-main); font-size: 19px; font-weight: 700; width: 100%; padding: 4px 6px; }
 .rt-title:focus { outline: none; border-bottom-color: var(--accent); }
 .rt-card, .wk-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-card); padding: 14px; margin-bottom: 12px; position: relative; transition: border-color 0.18s; }

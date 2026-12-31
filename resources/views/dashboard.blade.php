@@ -89,6 +89,10 @@
                                     <x-icon name="external" :size="15" /> Открыть отчёт
                                 </a>
 
+                                <a href="{{ route('workouts.download', $w) }}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-zinc-100 no-underline hover:bg-zinc-800">
+                                    <x-icon name="download" :size="15" /> Скачать (.tcx)
+                                </a>
+
                                 @if(Auth::user()->intervals_athlete_id && Auth::user()->intervals_api_key)
                                 <form method="POST" action="{{ route('workouts.intervals', $w) }}">
                                     @csrf
@@ -191,21 +195,16 @@
                 </div>
 
                 @if(!empty($monthlyMuscles))
-                <div class="panel mb-0">
-                    <h3 class="text-sm font-bold mb-3">Нагрузка по мышцам за месяц</h3>
-                    @php $maxSets = max($monthlyMuscles); @endphp
-                    <div class="stack-sm">
-                        @foreach(array_slice($monthlyMuscles, 0, 6, true) as $mKey => $sets)
-                        <div>
-                            <div class="row-between text-xs mb-1">
-                                <span class="text-gray-300">{{ $muscleLabels[$mKey] ?? $mKey }}</span>
-                                <strong>{{ $sets }}</strong>
-                            </div>
-                            <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                                <div class="h-full bg-sky-500 transition-all duration-300" style="width: {{ round($sets / max($maxSets, 1) * 100) }}%"></div>
-                            </div>
-                        </div>
-                        @endforeach
+                <div class="panel mb-0 min-w-0 overflow-hidden" x-data="workoutReport(@js($monthlyMuscles), @js($muscleLabels))">
+                    <h3 class="text-sm font-bold mb-2.5">Нагрузка по мышцам за месяц</h3>
+
+                    <div class="grid-2-eq panel-sm mb-3.5">
+                        <div x-html="renderBody('front')"></div>
+                        <div x-html="renderBody('back')"></div>
+                    </div>
+
+                    <div class="h-60 relative w-full">
+                        <canvas id="reportRadarChart"></canvas>
                     </div>
                 </div>
                 @endif

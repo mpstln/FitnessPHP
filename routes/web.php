@@ -65,6 +65,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Интервалс
     Route::post('/workouts/{workout}/intervals', [WorkoutController::class, 'syncIntervals'])->name('workouts.intervals');
+
+    // Скачать тренировку
+    Route::get('/workouts/{workout}/download', [WorkoutController::class, 'download'])->name('workouts.download');
 });
 
 Route::get('/cron/reminders', function (Request $request) {

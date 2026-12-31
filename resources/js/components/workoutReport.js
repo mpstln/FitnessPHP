@@ -66,18 +66,36 @@ export function workoutReport(scores, muscleLabels) {
         renderChart() {
             const c = document.getElementById("reportRadarChart");
             if (!c || typeof Chart === "undefined") return;
-            const keys = Object.keys(this.scores);
-            if (!keys.length) return;
+            const activeKeys = Object.keys(this.scores).filter(
+                (k) => this.scores[k] > 0,
+            );
+            if (!activeKeys.length) return;
+
+            const keys = Array.from(
+                new Set([
+                    ...activeKeys,
+                    "chest",
+                    "lats",
+                    "shoulders",
+                    "biceps",
+                    "triceps",
+                    "abs",
+                    "quads",
+                    "glutes",
+                ]),
+            ).slice(0, 8);
+
             new Chart(c, {
                 type: "radar",
                 data: {
                     labels: keys.map((k) => this.muscleLabels[k] || k),
                     datasets: [
                         {
-                            data: keys.map((k) => this.scores[k]),
-                            backgroundColor: "rgba(37,99,235,.22)",
-                            borderColor: "#2563eb",
+                            data: keys.map((k) => this.scores[k] || 0),
+                            backgroundColor: "rgba(56, 189, 248, 0.25)",
+                            borderColor: "#38bdf8",
                             borderWidth: 2,
+                            pointBackgroundColor: "#4ade80",
                         },
                     ],
                 },
@@ -87,16 +105,16 @@ export function workoutReport(scores, muscleLabels) {
                     scales: {
                         r: {
                             beginAtZero: true,
-                            ticks: {
-                                display: false,
+                            grid: { color: "#262c36" },
+                            angleLines: { color: "#262c36" },
+                            pointLabels: {
+                                color: "#9ca3af",
+                                font: { size: 11 },
                             },
+                            ticks: { display: false },
                         },
                     },
-                    plugins: {
-                        legend: {
-                            display: false,
-                        },
-                    },
+                    plugins: { legend: { display: false } },
                 },
             });
         },
