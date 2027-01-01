@@ -29,7 +29,6 @@ export function activeWorkoutApp(
         items: startItems,
         startedAtTs: startedAtTs,
         localVersion: (saved && saved.version) || 1,
-        serverOffsetSec: (saved && saved.serverOffsetSec) || 0,
         outbox: Array.isArray(savedOutbox) ? savedOutbox : [],
         opSeq: 0,
 
@@ -78,14 +77,8 @@ export function activeWorkoutApp(
             interval: null,
         },
 
-        serverNowSec() {
-            return Math.floor(Date.now() / 1000) + this.serverOffsetSec;
-        },
-
-        updateServerOffset(serverTs) {
-            if (typeof serverTs === "number" && serverTs > 0) {
-                this.serverOffsetSec = serverTs - Math.floor(Date.now() / 1000);
-            }
+        nowSec() {
+            return Math.floor(Date.now() / 1000);
         },
 
         init() {
@@ -120,7 +113,7 @@ export function activeWorkoutApp(
             setInterval(() => {
                 this.elapsedSeconds = Math.max(
                     0,
-                    this.serverNowSec() - this.startedAtTs,
+                    this.nowSec() - this.startedAtTs,
                 );
             }, 1000);
 
@@ -151,7 +144,7 @@ export function activeWorkoutApp(
                 } else {
                     this.pullSync();
                 }
-            }, 4000);
+            }, 6000);
         },
 
         saveLocal() {
@@ -162,7 +155,6 @@ export function activeWorkoutApp(
                 JSON.stringify({
                     items: this.items,
                     version: this.localVersion,
-                    serverOffsetSec: this.serverOffsetSec,
                     restEndsAt: this.restTimer.active
                         ? this.restTimer.endsAt
                         : null,
@@ -220,7 +212,6 @@ export function activeWorkoutApp(
 
                 if (res.ok) {
                     const data = await res.json();
-                    this.updateServerOffset(data.server_ts);
 
                     if (data.status === "completed" && data.redirect_url) {
                         this.clearLocalAndRedirect(data.redirect_url);
@@ -305,6 +296,7 @@ export function activeWorkoutApp(
             } catch (e) {}
         },
 
+        // --- Автономные локальные таймеры упражнения ---
         toggleExerciseTimer(item) {
             if (
                 this.exTimer.uid === item.uid &&
@@ -319,51 +311,41 @@ export function activeWorkoutApp(
                 this.exTimer.remaining = left;
                 this.exTimer.endsAt = 0;
                 this.exTimer.interval = null;
-                this.enqueueCommand("TIMER_ACTION", {
-                    action: "ex_pause",
-                    ex_uid: item.uid,
-                    duration_sec: left,
-                });
+
+                this.saveLocal();
                 return;
             }
+
             if (
                 this.exTimer.uid === item.uid &&
                 this.exTimer.status === "paused"
             ) {
                 const rem = Math.max(1, this.exTimer.remaining);
-                const endsAt = Date.now() + rem * 1000;
                 this.runExerciseTimer(
                     item.uid,
                     this.exTimer.setIdx,
-                    endsAt,
-                    false,
+                    Date.now() + rem * 1000,
+                    true,
                 );
-                this.enqueueCommand("TIMER_ACTION", {
-                    action: "ex_start",
-                    ex_uid: item.uid,
-                    duration_sec: rem,
-                });
                 return;
             }
+
             clearInterval(this.exTimer.interval);
             const nextSetIdx = item.sets.findIndex((s) => !s.completed);
             const targetIdx = nextSetIdx !== -1 ? nextSetIdx : 0;
             const targetSet = item.sets[targetIdx];
             const totalSec = this.parseDurationToSeconds(targetSet?.duration);
             item.expanded = true;
-            this.stopRest(false);
+
+            this.stopRest();
             this.runExerciseTimer(
                 item.uid,
                 targetIdx,
                 Date.now() + totalSec * 1000,
-                false,
+                true,
             );
-            this.enqueueCommand("TIMER_ACTION", {
-                action: "ex_start",
-                ex_uid: item.uid,
-                duration_sec: totalSec,
-            });
         },
+
         runExerciseTimer(uid, setIdx, endsAt, shouldSave = true) {
             clearInterval(this.exTimer.interval);
             const initialLeft = Math.max(
@@ -394,6 +376,7 @@ export function activeWorkoutApp(
                 this.saveLocal();
             }
         },
+
         completeTimedSet(item, setIdx, finishedAtMs) {
             clearInterval(this.exTimer.interval);
             this.exTimer = {
@@ -405,15 +388,18 @@ export function activeWorkoutApp(
                 interval: null,
             };
             this.beep();
+
             if (item.sets[setIdx]) {
                 item.sets[setIdx].completed = true;
             }
+
             if (item.rest_seconds > 0) {
                 const restEndsAt = finishedAtMs + item.rest_seconds * 1000;
                 if (restEndsAt > Date.now()) {
                     this.startRestUntil(restEndsAt, false);
                 }
             }
+
             this.enqueueCommand("SET_TOGGLE", {
                 ex_uid: item.uid,
                 set_idx: setIdx,
@@ -421,7 +407,8 @@ export function activeWorkoutApp(
                 rest_seconds: item.rest_seconds || 0,
             });
         },
-        resetExerciseTimer(shouldSync = true) {
+
+        resetExerciseTimer() {
             clearInterval(this.exTimer.interval);
             this.exTimer = {
                 uid: null,
@@ -431,28 +418,26 @@ export function activeWorkoutApp(
                 remaining: 0,
                 interval: null,
             };
-            if (shouldSync) {
-                this.enqueueCommand("TIMER_ACTION", {
-                    action: "ex_reset",
-                });
-            } else {
-                this.saveLocal();
-            }
+            this.saveLocal();
         },
+
         toggleSet(item, sIdx) {
             const nextState = !item.sets[sIdx].completed;
             item.sets[sIdx].completed = nextState;
+
             if (this.exTimer.uid === item.uid) {
-                this.resetExerciseTimer(false);
+                this.resetExerciseTimer();
             }
+
             if (nextState && item.rest_seconds > 0) {
                 this.startRestUntil(
                     Date.now() + item.rest_seconds * 1000,
                     false,
                 );
             } else if (!nextState && this.restTimer.active) {
-                this.stopRest(false);
+                this.stopRest();
             }
+
             this.enqueueCommand("SET_TOGGLE", {
                 ex_uid: item.uid,
                 set_idx: sIdx,
@@ -460,6 +445,7 @@ export function activeWorkoutApp(
                 rest_seconds: item.rest_seconds || 0,
             });
         },
+
         onSetValueChange(item, sIdx, field, value) {
             if (field === "duration" && this.exTimer.uid === item.uid) {
                 const newSec = this.parseDurationToSeconds(String(value));
@@ -474,6 +460,7 @@ export function activeWorkoutApp(
                     this.exTimer.remaining = newSec;
                 }
             }
+
             this.enqueueCommand("SET_UPDATE", {
                 ex_uid: item.uid,
                 set_idx: sIdx,
@@ -482,6 +469,7 @@ export function activeWorkoutApp(
                 mode: "one",
             });
         },
+
         addSet(item) {
             const last = item.sets.at(-1) || {
                 weight: 20,
@@ -498,6 +486,7 @@ export function activeWorkoutApp(
                 ex_uid: item.uid,
             });
         },
+
         removeSet(item, i) {
             if (item.sets.length > 1) {
                 item.sets.splice(i, 1);
@@ -507,6 +496,7 @@ export function activeWorkoutApp(
                 });
             }
         },
+
         fillField(item, sIdx, field, direction) {
             const src = item.sets[sIdx];
             if (!src) return;
@@ -523,24 +513,28 @@ export function activeWorkoutApp(
                 mode: direction,
             });
         },
+
         syncFullItems() {
             this.enqueueCommand("ITEMS_REPLACE", {
                 items: this.items,
             });
         },
+
         duplicateItem(i) {
             const c = JSON.parse(JSON.stringify(this.items[i]));
             c.uid = crypto.randomUUID();
             this.items.splice(i + 1, 0, c);
             this.syncFullItems();
         },
+
         removeItem(i) {
             if (this.exTimer.uid === this.items[i]?.uid) {
-                this.resetExerciseTimer(false);
+                this.resetExerciseTimer();
             }
             this.items.splice(i, 1);
             this.syncFullItems();
         },
+
         moveItem(from, to) {
             if (
                 from === null ||
@@ -554,6 +548,7 @@ export function activeWorkoutApp(
             this.dragIndex = null;
             this.syncFullItems();
         },
+
         async openPicker(idx = null) {
             this.replaceIndex = idx;
             this.pickerOpen = true;
@@ -561,6 +556,7 @@ export function activeWorkoutApp(
                 await this.searchExercises();
             }
         },
+
         async searchExercises() {
             const p = new URLSearchParams();
             if (this.pickerTab === "favorites") p.set("favorites", "1");
@@ -575,6 +571,7 @@ export function activeWorkoutApp(
                 if (r.ok) this.pickerResults = await r.json();
             } catch (e) {}
         },
+
         selectExercise(ex) {
             const item = {
                 uid: crypto.randomUUID(),
@@ -612,6 +609,7 @@ export function activeWorkoutApp(
             this.pickerOpen = false;
             this.syncFullItems();
         },
+
         async createCustomExercise() {
             if (!this.customForm.name.trim()) return;
             try {
@@ -634,13 +632,12 @@ export function activeWorkoutApp(
                 alert("Нет интернета для создания нового упражнения.");
             }
         },
+
+        // --- Автономный локальный таймер отдыха ---
         startRest(sec) {
-            this.startRestUntil(Date.now() + sec * 1000, false);
-            this.enqueueCommand("TIMER_ACTION", {
-                action: "rest_start",
-                duration_sec: sec,
-            });
+            this.startRestUntil(Date.now() + sec * 1000, true);
         },
+
         startRestUntil(endsAt, shouldSave = true) {
             clearInterval(this.restTimer.interval);
             const initialLeft = Math.max(
@@ -658,7 +655,7 @@ export function activeWorkoutApp(
                     if (left > 0) {
                         this.restTimer.remaining = left;
                     } else {
-                        this.stopRest(false);
+                        this.stopRest();
                         this.beep();
                     }
                 }, 500),
@@ -667,19 +664,17 @@ export function activeWorkoutApp(
                 this.saveLocal();
             }
         },
+
         adjustRest(d) {
             if (!this.restTimer.active) return;
             const nextEndsAt = Math.max(
                 Date.now() + 5000,
                 this.restTimer.endsAt + d * 1000,
             );
-            this.startRestUntil(nextEndsAt, false);
-            this.enqueueCommand("TIMER_ACTION", {
-                action: "rest_adjust",
-                delta_sec: d,
-            });
+            this.startRestUntil(nextEndsAt, true);
         },
-        stopRest(shouldSync = true) {
+
+        stopRest() {
             clearInterval(this.restTimer.interval);
             this.restTimer = {
                 active: false,
@@ -687,52 +682,9 @@ export function activeWorkoutApp(
                 remaining: 0,
                 interval: null,
             };
-            if (shouldSync) {
-                this.enqueueCommand("TIMER_ACTION", {
-                    action: "rest_skip",
-                });
-            } else {
-                this.saveLocal();
-            }
+            this.saveLocal();
         },
-        applyServerTimerState(t) {
-            if (!t) return;
-            const nowMs = Date.now();
 
-            if (t.ex_status === "running" && t.ex_rem > 0) {
-                const item = this.items.find((i) => i.uid === t.ex_uid);
-                const sIdx = item
-                    ? Math.max(
-                          0,
-                          item.sets.findIndex((s) => !s.completed),
-                      )
-                    : 0;
-                this.runExerciseTimer(
-                    t.ex_uid,
-                    sIdx,
-                    nowMs + t.ex_rem * 1000,
-                    false,
-                );
-            } else if (t.ex_status === "paused" && t.ex_rem > 0) {
-                clearInterval(this.exTimer.interval);
-                this.exTimer = {
-                    uid: t.ex_uid,
-                    setIdx: 0,
-                    status: "paused",
-                    endsAt: 0,
-                    remaining: t.ex_rem,
-                    interval: null,
-                };
-            } else if (t.ex_status === "idle" && this.exTimer.uid) {
-                this.resetExerciseTimer(false);
-            }
-
-            if (t.rest_rem > 0) {
-                this.startRestUntil(nowMs + t.rest_rem * 1000, false);
-            } else if (this.restTimer.active) {
-                this.stopRest(false);
-            }
-        },
         async pullSync() {
             if (this.syncing || this.finishing || this.outbox.length > 0) {
                 return;
@@ -748,7 +700,6 @@ export function activeWorkoutApp(
                 if (!res.ok) return;
 
                 const data = await res.json();
-                this.updateServerOffset(data.server_ts);
 
                 if (data.status === "completed" && data.redirect_url) {
                     this.clearLocalAndRedirect(data.redirect_url);
@@ -756,8 +707,7 @@ export function activeWorkoutApp(
                 }
 
                 if (typeof data.elapsed_sec === "number") {
-                    this.startedAtTs =
-                        Math.floor(Date.now() / 1000) - data.elapsed_sec;
+                    this.startedAtTs = this.nowSec() - data.elapsed_sec;
                 } else if (data.started_at_ts) {
                     this.startedAtTs = data.started_at_ts;
                 }
@@ -776,13 +726,11 @@ export function activeWorkoutApp(
                             expanded: expandedMap[item.uid] ?? item.expanded,
                         }));
                     }
-                    if (data.timer_state) {
-                        this.applyServerTimerState(data.timer_state);
-                    }
                     this.saveLocal();
                 }
             } catch (e) {}
         },
+
         async finishWorkout() {
             this.finishing = true;
             try {
