@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SyncWorkoutToIntervalsJob;
 use App\Models\Exercise;
 use App\Models\Routine;
 use App\Models\UserExercise;
@@ -10,6 +9,7 @@ use App\Models\UserExerciseOverride;
 use App\Models\UserStat;
 use App\Models\Workout;
 use App\Services\IntervalsIcuService;
+use App\Services\WorkoutSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +20,7 @@ use Illuminate\View\View;
 
 class WorkoutController extends Controller
 {
-    public function start(Request $request, Routine $routine): RedirectResponse|JsonResponse
+    public function start(Request $request, Routine $routine, WorkoutSyncService $syncService): RedirectResponse|JsonResponse
     {
         abort_if($routine->user_id !== $request->user()->id, 403);
 
@@ -91,8 +91,11 @@ class WorkoutController extends Controller
             'routine_id' => $routine->id,
             'title' => $routine->title,
             'status' => 'in_progress',
+            'version' => 1,
             'started_at' => now(),
             'items' => $items,
+            'timer_state' => $syncService->defaultTimer(),
+            'processed_ops' => [],
         ]);
 
         Cache::store('file')->put("user:{$request->user()->id}:active_workout_meta", [
@@ -120,7 +123,7 @@ class WorkoutController extends Controller
         ]);
     }
 
-    public function sync(Request $request, Workout $workout): JsonResponse
+    public function command(Request $request, Workout $workout, WorkoutSyncService $syncService): JsonResponse
     {
         abort_if($workout->user_id !== $request->user()->id, 403);
 
@@ -128,16 +131,40 @@ class WorkoutController extends Controller
             return response()->json([
                 'status' => 'completed',
                 'redirect_url' => route('workouts.show', $workout),
+                'server_ts' => now()->timestamp,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'op_id' => ['required', 'string', 'max:80'],
+            'type' => ['required', 'string', 'max:40'],
+            'payload' => ['nullable', 'array'],
+        ]);
+
+        $state = $syncService->applyCommand(
+            $workout,
+            $validated['op_id'],
+            $validated['type'],
+            $validated['payload'] ?? []
+        );
+
+        return response()->json($state);
+    }
+
+    public function sync(Request $request, Workout $workout, WorkoutSyncService $syncService): JsonResponse
+    {
+        abort_if($workout->user_id !== $request->user()->id, 403);
+
+        if ($workout->status === 'completed') {
+            return response()->json([
+                'status' => 'completed',
+                'redirect_url' => route('workouts.show', $workout),
+                'server_ts' => now()->timestamp,
             ]);
         }
 
         if ($request->isMethod('GET')) {
-            return response()->json([
-                'status' => $workout->status,
-                'started_at_ts' => $workout->started_at->timestamp,
-                'updated_at_ts' => $workout->updated_at->timestamp,
-                'items' => $workout->items,
-            ]);
+            return response()->json($syncService->formatState($workout));
         }
 
         $validated = $request->validate([
@@ -146,103 +173,26 @@ class WorkoutController extends Controller
 
         $workout->update([
             'items' => $validated['items'],
+            'version' => ((int) $workout->version) + 1,
         ]);
 
-        return response()->json([
-            'status' => 'in_progress',
-            'updated_at_ts' => $workout->updated_at->timestamp,
-        ]);
+        return response()->json($syncService->formatState($workout));
     }
 
-    public function finish(Request $request, Workout $workout): JsonResponse
+    public function finish(Request $request, Workout $workout, WorkoutSyncService $syncService): JsonResponse
     {
         abort_if($workout->user_id !== $request->user()->id, 403);
 
         $validated = $request->validate([
-            'items' => ['required', 'array'],
+            'items' => ['nullable', 'array'],
             'update_routine' => ['boolean'],
         ]);
 
-        $items = $validated['items'];
-        $muscleStats = [];
-        $totalVolume = 0.0;
-
-        foreach ($items as $item) {
-            $completedSets = collect($item['sets'] ?? [])->filter(fn (array $s) => ! empty($s['completed']));
-            $count = $completedSets->count();
-
-            if ($count === 0) {
-                continue;
-            }
-
-            if (($item['metric_type'] ?? 'weight_reps') === 'weight_reps') {
-                foreach ($completedSets as $set) {
-                    $totalVolume += ((float) ($set['weight'] ?? 0)) * ((int) ($set['reps'] ?? 0));
-                }
-            }
-
-            $primary = $item['primary_muscle'] ?? null;
-            if ($primary) {
-                $muscleStats[$primary] = round(($muscleStats[$primary] ?? 0) + $count, 1);
-            }
-
-            foreach ($item['secondary_muscles'] ?? [] as $sec) {
-                $muscleStats[$sec] = round(($muscleStats[$sec] ?? 0) + $count * 0.5, 1);
-            }
+        if (! empty($validated['items'])) {
+            $workout->items = $validated['items'];
         }
 
-        $finishedAt = now();
-        $duration = max(1, (int) $workout->started_at->diffInSeconds($finishedAt));
-
-        $workout->update([
-            'status' => 'completed',
-            'finished_at' => $finishedAt,
-            'duration_seconds' => $duration,
-            'total_volume' => $totalVolume,
-            'items' => $items,
-            'muscle_stats' => $muscleStats,
-        ]);
-
-        UserStat::recordWorkout($workout, 1);
-
-        if ($request->user()->intervals_athlete_id && $request->user()->intervals_api_key) {
-            try {
-                app(IntervalsIcuService::class)->uploadWorkout($workout);
-            } catch (\Throwable) {
-                SyncWorkoutToIntervalsJob::dispatch($workout->id);
-            }
-        }
-
-        Cache::store('file')->forget("user:{$request->user()->id}:active_workout_meta");
-
-        if (! empty($validated['update_routine']) && $workout->routine_id) {
-            /** @var Routine|null $routine */
-            $routine = Routine::with('items')->find($workout->routine_id);
-            if ($routine) {
-                foreach ($items as $item) {
-                    if (! empty($item['routine_item_id'])) {
-                        $rItem = $routine->items->firstWhere('id', $item['routine_item_id']);
-                        if ($rItem) {
-                            $cleanSets = array_map(fn (array $s) => [
-                                'weight' => $s['weight'] ?? 0,
-                                'reps' => $s['reps'] ?? 0,
-                                'duration' => $s['duration'] ?? '01:00',
-                                'distance' => $s['distance'] ?? 0,
-                                'completed' => false,
-                            ], $item['sets'] ?? []);
-
-                            $rItem->update([
-                                'metric_type' => $item['metric_type'] ?? $rItem->metric_type,
-                                'feeling' => $item['feeling'] ?? null,
-                                'sets' => $cleanSets,
-                                'rest_seconds' => $item['rest_seconds'] ?? $rItem->rest_seconds,
-                                'notes' => $item['notes'] ?? $rItem->notes,
-                            ]);
-                        }
-                    }
-                }
-            }
-        }
+        $syncService->finishWorkout($workout, ! empty($validated['update_routine']));
 
         return response()->json([
             'redirect_url' => route('workouts.show', $workout),
@@ -259,17 +209,16 @@ class WorkoutController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, Workout $workout): RedirectResponse
+    public function destroy(Request $request, Workout $workout, WorkoutSyncService $syncService): RedirectResponse
     {
         abort_if($workout->user_id !== $request->user()->id, 403);
 
         if ($workout->status === 'completed') {
             UserStat::recordWorkout($workout, -1);
+            $workout->delete();
         } else {
-            Cache::store('file')->forget("user:{$request->user()->id}:active_workout_meta");
+            $syncService->cancelActiveForUser($request->user()->id, $workout->id);
         }
-
-        $workout->delete();
 
         return redirect()->route('dashboard')->with('status', 'Тренировка удалена');
     }
@@ -277,7 +226,6 @@ class WorkoutController extends Controller
     public function download(Request $request, Workout $workout, IntervalsIcuService $intervals): Response
     {
         abort_if($workout->user_id !== $request->user()->id || $workout->status !== 'completed', 403);
-
         $tcx = $intervals->buildTcx($workout);
         $date = $workout->started_at->format('Y-m-d');
         $filename = "workout_{$date}_{$workout->id}.tcx";
@@ -291,11 +239,9 @@ class WorkoutController extends Controller
     public function syncIntervals(Request $request, Workout $workout, IntervalsIcuService $intervals): RedirectResponse
     {
         abort_if($workout->user_id !== $request->user()->id || $workout->status !== 'completed', 403);
-
         if (empty($request->user()->intervals_athlete_id) || empty($request->user()->intervals_api_key)) {
             return back()->with('status', 'Укажите Athlete ID и API Key от Intervals.icu в настройках профиля.');
         }
-
         try {
             $intervals->uploadWorkout($workout);
 

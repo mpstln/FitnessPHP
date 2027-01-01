@@ -30,21 +30,24 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $userId = Auth::id();
-            $cached = Cache::store('file')->remember(
-                "user:{$userId}:active_workout_meta",
-                3600,
-                function () use ($userId) {
-                    $workout = Workout::query()
-                        ->where('user_id', $userId)
-                        ->where('status', 'in_progress')
-                        ->latest('started_at')
-                        ->first(['id', 'started_at']);
+            $cacheKey = "user:{$userId}:active_workout_meta";
+            $cached = Cache::store('file')->get($cacheKey);
 
-                    return $workout
-                        ? ['id' => $workout->id, 'started_at_ts' => $workout->started_at->timestamp]
-                        : null;
+            if ($cached === null) {
+                $workout = Workout::query()
+                    ->where('user_id', $userId)
+                    ->where('status', 'in_progress')
+                    ->latest('started_at')
+                    ->first(['id', 'started_at']);
+
+                if ($workout) {
+                    $cached = [
+                        'id' => $workout->id,
+                        'started_at_ts' => $workout->started_at->timestamp,
+                    ];
+                    Cache::store('file')->put($cacheKey, $cached, 30);
                 }
-            );
+            }
 
             $view->with('globalActiveWorkout', $cached);
         });

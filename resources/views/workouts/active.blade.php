@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="row-gap">
-                    <form method="POST" action="{{ route('workouts.destroy', $workout) }}" onsubmit="if(confirm('Отменить и удалить текущую тренировку?')) { localStorage.removeItem('wk_state_{{ $workout->id }}'); return true; } return false;">
+                    <form method="POST" action="{{ route('workouts.destroy', $workout) }}" onsubmit="if(confirm('Отменить и удалить текущую тренировку?')) { localStorage.removeItem('wk_state_{{ $workout->id }}'); localStorage.removeItem('wk_outbox_{{ $workout->id }}'); return true; } return false;">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-dark-danger btn-pill">Отменить</button>
@@ -96,14 +96,14 @@
                     <div x-show="item.expanded" x-cloak>
                         <div class="wk-pills">
                             <button type="button" class="wk-pill wk-pill-g" @click="openPicker(idx)">Заменить</button>
-                            <select x-model="item.metric_type" @change="pushSync()" class="wk-pill">
+                            <select x-model="item.metric_type" @change="syncFullItems()" class="wk-pill">
                                 <option value="weight_reps">Метрика: Вес и счёт</option>
                                 <option value="time_distance">Метрика: Время и расстояние</option>
                                 <option value="reps_only">Метрика: Только счёт</option>
                                 <option value="duration">Метрика: Длительность</option>
                             </select>
 
-                            <select x-model="item.feeling" @change="pushSync()" class="wk-pill" :class="item.feeling?'wk-pill-on':''">
+                            <select x-model="item.feeling" @change="syncFullItems()" class="wk-pill" :class="item.feeling?'wk-pill-on':''">
                                 <option value="">Ощущение: не выбрано</option>
                                 <option value="easy">Ощущение: Легко</option>
                                 <option value="normal">Ощущение: Нормально</option>
@@ -111,7 +111,7 @@
                             </select>
                         </div>
 
-                        <input type="text" x-model="item.notes" @change="pushSync()" placeholder="Нажмите для заметки..." class="wk-note">
+                        <input type="text" x-model="item.notes" @change="syncFullItems()" placeholder="Нажмите для заметки..." class="wk-note">
 
                         <table class="wk-tbl">
                             <thead>
@@ -131,7 +131,7 @@
                                         <td class="text-center"><span class="wk-num" x-text="sIdx+1"></span></td>
                                         <td x-show="item.metric_type==='weight_reps'" class="text-center">
                                             <div class="inline-flex items-center justify-center gap-1">
-                                                <input type="number" step="0.5" min="0" x-model.number="set.weight" @change="pushSync()" class="wk-in">
+                                                <input type="number" step="0.5" min="0" x-model.number="set.weight" @change="onSetValueChange(item, sIdx, 'weight', set.weight)" class="wk-in">
                                                 <div class="fill-arrows" x-show="item.sets.length > 1">
                                                     <button type="button" x-show="sIdx > 0" @click="fillField(item, sIdx, 'weight', 'up')" title="Заполнить вес вверх"><x-icon name="arrow-up" :size="10" /></button>
                                                     <button type="button" x-show="sIdx < item.sets.length - 1" @click="fillField(item, sIdx, 'weight', 'down')" title="Заполнить вес вниз"><x-icon name="arrow-down" :size="10" /></button>
@@ -140,7 +140,7 @@
                                         </td>
                                         <td x-show="item.metric_type==='weight_reps'||item.metric_type==='reps_only'" class="text-center">
                                             <div class="inline-flex items-center justify-center gap-1">
-                                                <input type="number" step="1" min="0" x-model.number="set.reps" @change="pushSync()" class="wk-in">
+                                                <input type="number" step="1" min="0" x-model.number="set.reps" @change="onSetValueChange(item, sIdx, 'reps', set.reps)" class="wk-in">
                                                 <div class="fill-arrows" x-show="item.sets.length > 1">
                                                     <button type="button" x-show="sIdx > 0" @click="fillField(item, sIdx, 'reps', 'up')" title="Заполнить повторения вверх"><x-icon name="arrow-up" :size="10" /></button>
                                                     <button type="button" x-show="sIdx < item.sets.length - 1" @click="fillField(item, sIdx, 'reps', 'down')" title="Заполнить повторения вниз"><x-icon name="arrow-down" :size="10" /></button>
@@ -149,7 +149,7 @@
                                         </td>
                                         <td x-show="item.metric_type==='time_distance'||item.metric_type==='duration'" class="text-center">
                                             <div class="inline-flex items-center justify-center gap-1">
-                                                <input type="text" x-model="set.duration" @change="pushSync()" class="wk-in">
+                                                <input type="text" x-model="set.duration" @change="onSetValueChange(item, sIdx, 'duration', set.duration)" class="wk-in">
                                                 <div class="fill-arrows" x-show="item.sets.length > 1">
                                                     <button type="button" x-show="sIdx > 0" @click="fillField(item, sIdx, 'duration', 'up')" title="Заполнить время вверх"><x-icon name="arrow-up" :size="10" /></button>
                                                     <button type="button" x-show="sIdx < item.sets.length - 1" @click="fillField(item, sIdx, 'duration', 'down')" title="Заполнить время вниз"><x-icon name="arrow-down" :size="10" /></button>
@@ -158,7 +158,7 @@
                                         </td>
                                         <td x-show="item.metric_type==='time_distance'" class="text-center">
                                             <div class="inline-flex items-center justify-center gap-1">
-                                                <input type="number" step="0.1" min="0" x-model.number="set.distance" @change="pushSync()" class="wk-in">
+                                                <input type="number" step="0.1" min="0" x-model.number="set.distance" @change="onSetValueChange(item, sIdx, 'distance', set.distance)" class="wk-in">
                                                 <div class="fill-arrows" x-show="item.sets.length > 1">
                                                     <button type="button" x-show="sIdx > 0" @click="fillField(item, sIdx, 'distance', 'up')" title="Заполнить расстояние вверх"><x-icon name="arrow-up" :size="10" /></button>
                                                     <button type="button" x-show="sIdx < item.sets.length - 1" @click="fillField(item, sIdx, 'distance', 'down')" title="Заполнить расстояние вниз"><x-icon name="arrow-down" :size="10" /></button>
@@ -279,7 +279,7 @@
                 <h3 class="text-sm font-bold mb-3">Таймер отдыха</h3>
                 <div class="grid grid-cols-3 gap-2">
                     <template x-for="sec in (new Array(0, 30, 60, 90, 120, 180, 240, 300))" :key="sec">
-                        <button type="button" @click="items[restModalIndex].rest_seconds=sec;restModalIndex=null;pushSync()" class="wk-pill justify-center py-2.5" x-text="sec===0?'Выкл':formatDuration(sec)"></button>
+                        <button type="button" @click="items[restModalIndex].rest_seconds=sec;restModalIndex=null;syncFullItems()" class="wk-pill justify-center py-2.5" x-text="sec===0?'Выкл':formatDuration(sec)"></button>
                     </template>
                 </div>
             </div>

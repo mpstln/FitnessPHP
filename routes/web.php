@@ -53,6 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/routines/{routine}/start', [WorkoutController::class, 'start'])->name('workouts.start');
     Route::get('/workouts/{workout}/active', [WorkoutController::class, 'active'])->name('workouts.active');
     Route::match(['get', 'post'], '/workouts/{workout}/sync', [WorkoutController::class, 'sync'])->name('workouts.sync');
+    Route::post('/workouts/{workout}/command', [WorkoutController::class, 'command'])->name('workouts.command');
     Route::post('/workouts/{workout}/finish', [WorkoutController::class, 'finish'])->name('workouts.finish');
     Route::get('/workouts/{workout}', [WorkoutController::class, 'show'])->name('workouts.show');
     Route::delete('/workouts/{workout}', [WorkoutController::class, 'destroy'])->name('workouts.destroy');
