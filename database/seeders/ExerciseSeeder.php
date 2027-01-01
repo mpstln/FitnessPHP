@@ -45,7 +45,7 @@ class ExerciseSeeder extends Seeder
             Exercise::upsert(
                 $rows,
                 ['slug'],
-                ['name_ru', 'short_name_ru', 'equipment', 'primary_muscle', 'secondary_muscles', 'instructions_ru', 'updated_at']
+                ['name_ru', 'short_name_ru', 'equipment', 'primary_muscle', 'secondary_muscles', 'instructions_ru', 'images', 'gif_url', 'video_url', 'updated_at']
             );
         }
 

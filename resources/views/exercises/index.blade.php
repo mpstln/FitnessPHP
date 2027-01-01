@@ -111,7 +111,7 @@
                             </button>
 
                             <template x-if="ex.preview_url">
-                                <img :src="ex.preview_url" :alt="ex.name_ru" loading="lazy">
+                                <img :src="ex.preview_url" :alt="ex.name_ru" loading="lazy" referrerpolicy="no-referrer" x-on:error="ex.preview_url = null">
                             </template>
                             <template x-if="!ex.preview_url">
                                 <span class="text-gray-400 text-xs">Нет фото</span>
@@ -250,20 +250,32 @@
 
                             <div class="grid-2-asym mt-4">
                                 <div>
-                                    <template x-if="active.gif_url">
-                                        <div class="media-card"><img :src="active.gif_url" :alt="active.name_ru"></div>
+                                    <template x-if="active.video_url && /\.(mp4|webm)(\?.*)?$/i.test(active.video_url)">
+                                        <div class="media-card">
+                                            <video
+                                                :src="active.video_url"
+                                                :poster="active.gif_url || (active.images?.[0] || '')"
+                                                autoplay
+                                                loop
+                                                muted
+                                                playsinline
+                                                x-on:error="active.video_url = ''"></video>
+                                        </div>
                                     </template>
-                                    <template x-if="!active.gif_url && active.images && active.images.length > 0">
+                                    <template x-if="(!active.video_url || !/\.(mp4|webm)(\?.*)?$/i.test(active.video_url)) && active.gif_url">
+                                        <div class="media-card"><img :src="active.gif_url" :alt="active.name_ru" referrerpolicy="no-referrer" x-on:error="active.gif_url = ''"></div>
+                                    </template>
+                                    <template x-if="(!active.video_url || !/\.(mp4|webm)(\?.*)?$/i.test(active.video_url)) && !active.gif_url && active.images && active.images.length > 0">
                                         <div class="grid-2-eq">
                                             <template x-for="(img, idx) in active.images" :key="idx">
-                                                <div class="media-card"><img :src="img" :alt="active.name_ru"></div>
+                                                <div class="media-card"><img :src="img" :alt="active.name_ru" referrerpolicy="no-referrer" x-on:error="active.images.splice(idx, 1)"></div>
                                             </template>
                                         </div>
                                     </template>
-                                    <template x-if="!active.gif_url && (!active.images || active.images.length === 0)">
+                                    <template x-if="(!active.video_url || !/\.(mp4|webm)(\?.*)?$/i.test(active.video_url)) && !active.gif_url && (!active.images || active.images.length === 0)">
                                         <div class="panel-sm text-center text-xs text-gray-500 py-10">Изображение или GIF не добавлены</div>
                                     </template>
-                                    <template x-if="active.video_url">
+                                    <template x-if="active.video_url && !/\.(mp4|webm)(\?.*)?$/i.test(active.video_url)">
                                         <p class="mt-2.5"><a :href="active.video_url" target="_blank" rel="noopener" class="link-blue">Смотреть видео <x-icon name="external" :size="15" /></a></p>
                                     </template>
                                 </div>

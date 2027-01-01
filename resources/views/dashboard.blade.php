@@ -148,7 +148,8 @@
                             <div class="flex items-center gap-3">
                                 <div class="rt-thumb !w-10 !h-10 !rounded-full">
                                     @if(!empty($exItem['preview_url']))
-                                    <img src="{{ $exItem['preview_url'] }}" alt="{{ $exItem['name'] }}">
+                                    <img src="{{ $exItem['preview_url'] }}" alt="{{ $exItem['name'] }}" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'">
+                                    <span style="display:none" class="text-blue-600 font-extrabold text-sm">{{ mb_substr($exItem['name'], 0, 1) }}</span>
                                     @else
                                     <span class="text-blue-600 font-extrabold text-sm">{{ mb_substr($exItem['name'], 0, 1) }}</span>
                                     @endif

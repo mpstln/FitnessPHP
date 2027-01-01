@@ -39,15 +39,25 @@
 
             <div class="grid-2-asym mt-5">
                 <div>
-                    @if($exercise->gif_url)
+                    @if($exercise->video_url && preg_match('/\.(mp4|webm)(\?.*)?$/i', $exercise->video_url))
                     <div class="media-card">
-                        <img src="{{ $exercise->gif_url }}" alt="{{ $exercise->name_ru }}">
+                        <video
+                            src="{{ $exercise->video_url }}"
+                            poster="{{ $exercise->gif_url ?: ($exercise->images[0] ?? '') }}"
+                            autoplay
+                            loop
+                            muted
+                            playsinline></video>
+                    </div>
+                    @elseif($exercise->gif_url)
+                    <div class="media-card">
+                        <img src="{{ $exercise->gif_url }}" alt="{{ $exercise->name_ru }}" referrerpolicy="no-referrer">
                     </div>
                     @elseif(!empty($exercise->images))
                     <div class="grid-2-eq">
                         @foreach($exercise->images as $img)
                         <div class="media-card">
-                            <img src="{{ $img }}" alt="{{ $exercise->name_ru }}">
+                            <img src="{{ $img }}" alt="{{ $exercise->name_ru }}" referrerpolicy="no-referrer">
                         </div>
                         @endforeach
                     </div>

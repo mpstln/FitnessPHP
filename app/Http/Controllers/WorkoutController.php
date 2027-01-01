@@ -94,7 +94,6 @@ class WorkoutController extends Controller
             'version' => 1,
             'started_at' => now(),
             'items' => $items,
-            'timer_state' => $syncService->defaultTimer(),
             'processed_ops' => [],
         ]);
 

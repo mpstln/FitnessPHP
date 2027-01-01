@@ -88,11 +88,10 @@ class WatchApiTest extends TestCase
         $this->withToken($token2)->getJson('/api/watch/routines')->assertOk();
     }
 
-    public function test_watch_can_fetch_routines_and_sync_active_and_completed_workout(): void
+    public function test_watch_commands_lifecycle_idempotency_and_cancellation(): void
     {
         $user = User::factory()->create();
         $token = $user->createToken('watch:HUAWEI WATCH GT 4', ['watch:sync'])->plainTextToken;
-
         $exercise = Exercise::create([
             'slug' => 'incline-bench-test',
             'name_en' => 'Incline Bench Press',
@@ -102,14 +101,12 @@ class WatchApiTest extends TestCase
             'primary_muscle' => 'chest',
             'secondary_muscles' => ['triceps'],
         ]);
-
         UserExerciseOverride::create([
             'user_id' => $user->id,
             'exercise_id' => $exercise->id,
             'name_ru' => 'Мой жим под углом',
             'short_name_ru' => 'Мой жим 30°',
         ]);
-
         $routine = Routine::create(['user_id' => $user->id, 'title' => 'Верх тела']);
         $routineItem = $routine->items()->create([
             'exerciseable_type' => Exercise::class,
@@ -120,8 +117,6 @@ class WatchApiTest extends TestCase
                 ['weight' => 60, 'reps' => 10, 'duration' => '01:00', 'distance' => 0, 'completed' => false],
             ],
         ]);
-
-        // 1. Загрузка компактного списка шаблонов
         $this->withToken($token)
             ->getJson('/api/watch/routines')
             ->assertOk()
@@ -131,63 +126,86 @@ class WatchApiTest extends TestCase
 
         $startedAtTs = now()->subMinutes(35)->timestamp;
 
-        // 2. Промежуточная синхронизация активной тренировки с часов
-        $progressRes = $this->withToken($token)->postJson('/api/watch/workouts/sync', [
-            'routine_id' => $routine->id,
-            'title' => 'Верх тела',
-            'started_at_ts' => $startedAtTs,
-            'finished' => false,
-            'ex' => [
-                [
-                    'rid' => $routineItem->id,
-                    'et' => 'base',
-                    'eid' => $exercise->id,
-                    'n' => 'Мой жим 30°',
-                    'pm' => 'chest',
-                    'sm' => ['triceps'],
-                    'mt' => 'weight_reps',
-                    'rs' => 120,
-                    's' => [
-                        ['w' => 65, 'r' => 10, 'c' => true],
-                    ],
-                ],
+        // 1. Старт тренировки компактным пакетом (rid + st)
+        $startRes = $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_start_1',
+            'type' => 'WORKOUT_START',
+            'payload' => [
+                'rid' => $routine->id,
+                'st' => $startedAtTs,
             ],
-        ])->assertOk()->assertJson(['status' => 'in_progress']);
+        ])->assertOk()
+            ->assertJsonPath('st', 'in_progress')
+            ->assertJsonPath('v', 1);
 
-        $workoutId = $progressRes->json('workout_id');
+        $workoutId = $startRes->json('id');
+        $exUid = "w_{$startedAtTs}_0";
 
-        // Проверка эндпоинта /api/watch/active
+        // Проверка компактного ответа /api/watch/active
         $this->withToken($token)
             ->getJson('/api/watch/active')
             ->assertOk()
             ->assertJsonPath('active.id', $workoutId)
-            ->assertJsonPath('active.t', 'Верх тела');
+            ->assertJsonPath('active.t', 'Верх тела')
+            ->assertJsonPath('active.v', 1)
+            ->assertJsonPath('active.ex.0.uid', $exUid);
 
-        // 3. Завершение тренировки с часов с пульсом и обновлением весов в шаблоне
-        $this->withToken($token)->postJson('/api/watch/workouts/sync', [
+        // 2. Обновление веса (SET_UPDATE) и отметка подхода (SET_TOGGLE)
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_update_1',
             'workout_id' => $workoutId,
-            'routine_id' => $routine->id,
-            'title' => 'Верх тела',
-            'started_at_ts' => $startedAtTs,
-            'finished' => true,
-            'update_routine' => true,
-            'hr' => [115, 130, 145],
-            'ex' => [
-                [
-                    'rid' => $routineItem->id,
-                    'et' => 'base',
-                    'eid' => $exercise->id,
-                    'n' => 'Мой жим 30°',
-                    'pm' => 'chest',
-                    'sm' => ['triceps'],
-                    'mt' => 'weight_reps',
-                    'rs' => 120,
-                    's' => [
-                        ['w' => 65, 'r' => 10, 'c' => true],
-                    ],
-                ],
+            'type' => 'SET_UPDATE',
+            'payload' => [
+                'ex_uid' => $exUid,
+                'set_idx' => 0,
+                'field' => 'w',
+                'value' => 65,
+                'mode' => 'one',
             ],
-        ])->assertOk()->assertJson(['status' => 'completed']);
+        ])->assertOk()->assertJsonPath('v', 2);
+
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_toggle_1',
+            'workout_id' => $workoutId,
+            'type' => 'SET_TOGGLE',
+            'payload' => [
+                'ex_uid' => $exUid,
+                'set_idx' => 0,
+                'completed' => true,
+            ],
+        ])->assertOk()->assertJsonPath('v', 3);
+
+        // Повторная отправка того же op_id игнорируется (v остаётся 3)
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_toggle_1',
+            'workout_id' => $workoutId,
+            'type' => 'SET_TOGGLE',
+            'payload' => [
+                'ex_uid' => $exUid,
+                'set_idx' => 0,
+                'completed' => false,
+            ],
+        ])->assertOk()->assertJsonPath('v', 3);
+
+        // 3. Заглушка приёма пульса HR_APPEND
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_hr_1',
+            'workout_id' => $workoutId,
+            'type' => 'HR_APPEND',
+            'payload' => [
+                'hr' => [115, 130, 145],
+            ],
+        ])->assertOk()->assertJsonPath('v', 4);
+
+        // 4. Завершение тренировки
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_finish_1',
+            'workout_id' => $workoutId,
+            'type' => 'WORKOUT_FINISH',
+            'payload' => [
+                'update_routine' => true,
+            ],
+        ])->assertOk()->assertJson(['st' => 'completed']);
 
         $this->assertDatabaseHas('workouts', [
             'id' => $workoutId,
@@ -199,6 +217,25 @@ class WatchApiTest extends TestCase
         ]);
 
         $this->assertEquals(65, $routineItem->fresh()->sets[0]['weight']);
+
+        // 5. Проверка быстрой отмены тренировки без workout_id
+        $this->withToken($token)->postJson('/api/watch/workouts/command', [
+            'op_id' => 'op_start_2',
+            'type' => 'WORKOUT_START',
+            'payload' => [
+                't' => 'Тренировка для отмены',
+                'st' => now()->timestamp,
+            ],
+        ])->assertOk();
+
+        $this->withToken($token)->postJson('/api/watch/workouts/cancel', [])
+            ->assertOk()
+            ->assertJson(['st' => 'cancelled']);
+
+        $this->assertDatabaseMissing('workouts', [
+            'user_id' => $user->id,
+            'status' => 'in_progress',
+        ]);
     }
 
     public function test_token_without_watch_ability_is_forbidden(): void
@@ -209,96 +246,5 @@ class WatchApiTest extends TestCase
         $this->withToken($limitedToken)
             ->getJson('/api/watch/routines')
             ->assertForbidden();
-    }
-
-    public function test_watch_commands_idempotency_timers_and_cancellation(): void
-    {
-        $user = User::factory()->create();
-        $token = $user->createToken('watch:HUAWEI WATCH GT 4', ['watch:sync'])->plainTextToken;
-
-        $exercise = Exercise::create([
-            'slug' => 'plank-command-test',
-            'name_en' => 'Plank',
-            'name_ru' => 'Планка',
-            'short_name_ru' => 'Планка',
-            'equipment' => 'bodyweight',
-            'primary_muscle' => 'abs',
-            'secondary_muscles' => [],
-        ]);
-
-        $routine = Routine::create(['user_id' => $user->id, 'title' => 'Кор']);
-        $routineItem = $routine->items()->create([
-            'exerciseable_type' => Exercise::class,
-            'exerciseable_id' => $exercise->id,
-            'sort_order' => 0,
-            'metric_type' => 'duration',
-            'rest_seconds' => 60,
-            'sets' => [
-                ['weight' => 0, 'reps' => 0, 'duration' => '01:00', 'distance' => 0, 'completed' => false],
-            ],
-        ]);
-
-        // 1. Старт тренировки через команду
-        $startRes = $this->withToken($token)->postJson('/api/watch/workouts/command', [
-            'op_id' => 'op_start_1',
-            'type' => 'WORKOUT_START',
-            'payload' => [
-                'routine_id' => $routine->id,
-                'title' => 'Кор',
-                'started_at_ts' => now()->timestamp,
-                'ex' => [
-                    [
-                        'uid' => 'ex_uid_1',
-                        'rid' => $routineItem->id,
-                        'et' => 'base',
-                        'eid' => $exercise->id,
-                        'n' => 'Планка',
-                        'pm' => 'abs',
-                        'sm' => [],
-                        'mt' => 'duration',
-                        'rs' => 60,
-                        's' => [
-                            ['w' => 0, 'r' => 0, 'd' => '01:00', 'km' => 0, 'c' => false],
-                        ],
-                    ],
-                ],
-            ],
-        ])->assertOk()->assertJsonPath('version', 1);
-
-        $workoutId = $startRes->json('workout_id');
-
-        // 2. Отметка подхода запускает отдых и увеличивает version до 2
-        $this->withToken($token)->postJson('/api/watch/workouts/command', [
-            'op_id' => 'op_toggle_1',
-            'workout_id' => $workoutId,
-            'type' => 'SET_TOGGLE',
-            'payload' => [
-                'ex_uid' => 'ex_uid_1',
-                'set_idx' => 0,
-                'completed' => true,
-                'rest_seconds' => 60,
-            ],
-        ])->assertOk()
-            ->assertJsonPath('version', 2)
-            ->assertJsonPath('ex.0.s.0.c', true);
-
-        // Повторная отправка того же op_id игнорируется (version остаётся 2)
-        $this->withToken($token)->postJson('/api/watch/workouts/command', [
-            'op_id' => 'op_toggle_1',
-            'workout_id' => $workoutId,
-            'type' => 'SET_TOGGLE',
-            'payload' => [
-                'ex_uid' => 'ex_uid_1',
-                'set_idx' => 0,
-                'completed' => false,
-            ],
-        ])->assertOk()->assertJsonPath('version', 2);
-
-        // 3. Отмена тренировки без передачи workout_id удаляет активную тренировку
-        $this->withToken($token)->postJson('/api/watch/workouts/cancel', [])
-            ->assertOk()
-            ->assertJson(['status' => 'cancelled']);
-
-        $this->assertDatabaseMissing('workouts', ['id' => $workoutId]);
     }
 }

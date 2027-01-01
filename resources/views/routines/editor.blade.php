@@ -39,7 +39,7 @@
                     <div class="rt-card" draggable="true" @dragstart="dragIndex=idx" @dragover.prevent @drop="moveItem(dragIndex,idx)">
                         <div class="rt-head" @click="item.expanded=!item.expanded">
                             <div class="rt-thumb">
-                                <template x-if="item.preview_url"><img :src="item.preview_url" :alt="item.name"></template>
+                                <template x-if="item.preview_url"><img :src="item.preview_url" :alt="item.name" referrerpolicy="no-referrer" x-on:error="item.preview_url = null"></template>
                                 <template x-if="!item.preview_url"><span class="text-blue-600 font-extrabold text-lg" x-text="item.name.charAt(0).toUpperCase()"></span></template>
                             </div>
                             <div class="flex-1 min-w-0">
@@ -253,7 +253,7 @@
 
                             <button type="button" @click="selectExercise(ex)" class="flex items-center gap-2.5 bg-zinc-800 border border-zinc-700 rounded-lg p-2 text-white text-left cursor-pointer hover:border-zinc-500">
                                 <div class="rt-thumb w-9 h-9">
-                                    <template x-if="ex.preview_url"><img :src="ex.preview_url"></template>
+                                    <template x-if="ex.preview_url"><img :src="ex.preview_url" referrerpolicy="no-referrer" x-on:error="ex.preview_url = null"></template>
                                     <template x-if="!ex.preview_url"><span class="text-blue-600 font-extrabold" x-text="ex.name.charAt(0)"></span></template>
                                 </div>
                                 <div class="flex-1 min-w-0">

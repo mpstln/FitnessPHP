@@ -144,7 +144,7 @@ export function activeWorkoutApp(
                 } else {
                     this.pullSync();
                 }
-            }, 6000);
+            }, 3000);
         },
 
         saveLocal() {
@@ -748,6 +748,10 @@ export function activeWorkoutApp(
                         update_routine: this.updateRoutine,
                     }),
                 });
+                if (res.status === 404) {
+                    this.clearLocalAndRedirect("/dashboard");
+                    return;
+                }
                 if (res.ok) {
                     const d = await res.json();
                     this.clearLocalAndRedirect(d.redirect_url);

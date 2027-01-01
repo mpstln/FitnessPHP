@@ -195,8 +195,10 @@ class CalendarController extends Controller
 
         $workout->update([
             'status' => 'in_progress',
+            'version' => 1,
             'started_at' => now(),
             'items' => $items,
+            'processed_ops' => [],
         ]);
 
         Cache::store('file')->put("user:{$request->user()->id}:active_workout_meta", [

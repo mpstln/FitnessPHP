@@ -51,7 +51,6 @@ class WatchApiController extends Controller
     public function routines(Request $request): JsonResponse
     {
         $userId = $request->user()->id;
-
         $routines = Routine::query()
             ->where('user_id', $userId)
             ->with('items.exerciseable')
@@ -76,32 +75,24 @@ class WatchApiController extends Controller
                     $ex = $item->exerciseable;
                     $isCustom = $ex instanceof UserExercise;
                     $resolved = $isCustom ? null : UserExerciseOverride::resolveFor($ex, $overrides->get($ex->id));
+                    $mt = $item->metric_type ?? 'weight_reps';
+                    $rs = (int) ($item->rest_seconds ?? 90);
 
-                    return [
-                        'rid' => $item->id,
-                        'et' => $isCustom ? 'custom' : 'base',
-                        'eid' => $ex->id,
+                    $row = [
                         'n' => $isCustom ? $ex->short_name : $resolved['short_name_ru'],
-                        'pm' => $isCustom ? $ex->primary_muscle : $resolved['primary_muscle'],
-                        'sm' => $isCustom ? ($ex->secondary_muscles ?? []) : $resolved['secondary_muscles'],
-                        'mt' => $item->metric_type ?? 'weight_reps',
-                        'rs' => $item->rest_seconds ?? 90,
-                        's' => array_map(fn (array $s) => [
-                            'w' => (float) ($s['weight'] ?? 0),
-                            'r' => (int) ($s['reps'] ?? 0),
-                            'd' => (string) ($s['duration'] ?? '01:00'),
-                            'km' => (float) ($s['distance'] ?? 0),
-                            'c' => false,
-                        ], $item->sets ?: [['weight' => 20, 'reps' => 10]]),
+                        'mt' => $mt,
+                        's' => array_map(fn (array $s) => $this->compactSet($s, $mt), $item->sets ?: [['weight' => 20, 'reps' => 10]]),
                     ];
+                    if ($rs !== 90) {
+                        $row['rs'] = $rs;
+                    }
+
+                    return $row;
                 })->values(),
             ];
         })->values();
 
-        return response()->json([
-            'routines' => $compact,
-            'server_ts' => now()->timestamp,
-        ]);
+        return response()->json(['routines' => $compact]);
     }
 
     public function active(Request $request, WorkoutSyncService $syncService): JsonResponse
@@ -118,29 +109,29 @@ class WatchApiController extends Controller
             ->first();
 
         if (! $workout) {
-            return response()->json([
-                'active' => null,
-                'sync' => $forceSync,
-                'server_ts' => now()->timestamp,
-            ]);
+            $resp = ['active' => null];
+            if ($forceSync) {
+                $resp['sync'] = true;
+            }
+
+            return response()->json($resp);
         }
 
         $state = $syncService->formatState($workout);
-
-        return response()->json([
-            'sync' => $forceSync,
-            'server_ts' => $state['server_ts'],
-            'timer_state' => $state['timer_state'],
-            'elapsed_sec' => $state['elapsed_sec'],
+        $resp = [
+            'el' => $state['elapsed_sec'],
             'active' => [
                 'id' => $workout->id,
                 't' => $workout->title,
-                'version' => $state['version'],
-                'st' => $state['started_at_ts'],
-                'ut' => $workout->updated_at->timestamp,
+                'v' => $state['version'],
                 'ex' => $this->mapItemsToWatch($state['items']),
             ],
-        ]);
+        ];
+        if ($forceSync) {
+            $resp['sync'] = true;
+        }
+
+        return response()->json($resp);
     }
 
     public function command(Request $request, WorkoutSyncService $syncService): JsonResponse
@@ -151,7 +142,6 @@ class WatchApiController extends Controller
             'type' => ['required', 'string', 'max:40'],
             'payload' => ['nullable', 'array'],
         ]);
-
         $userId = $request->user()->id;
         $opId = $validated['op_id'];
         $type = $validated['type'];
@@ -160,10 +150,7 @@ class WatchApiController extends Controller
         if ($type === 'WORKOUT_CANCEL') {
             $syncService->cancelActiveForUser($userId, $validated['workout_id'] ?? null);
 
-            return response()->json([
-                'status' => 'cancelled',
-                'server_ts' => now()->timestamp,
-            ]);
+            return response()->json(['st' => 'cancelled']);
         }
 
         $workout = ! empty($validated['workout_id'])
@@ -171,26 +158,34 @@ class WatchApiController extends Controller
             : Workout::where('user_id', $userId)->where('status', 'in_progress')->latest('started_at')->first();
 
         if ($type === 'WORKOUT_START') {
+            $alreadyExisted = $workout !== null;
+
             if (! $workout) {
-                $startedTs = (int) ($payload['started_at_ts'] ?? now()->timestamp);
+                $startedTs = (int) ($payload['st'] ?? ($payload['started_at_ts'] ?? now()->timestamp));
                 $clientStarted = Carbon::createFromTimestamp($startedTs, config('app.timezone'));
                 $startedAt = abs(now()->diffInSeconds($clientStarted, false)) > 120 ? now() : $clientStarted;
 
-                $validRoutineId = ! empty($payload['routine_id'])
-                    ? Routine::where('user_id', $userId)->whereKey($payload['routine_id'])->value('id')
+                $routineId = $payload['rid'] ?? ($payload['routine_id'] ?? null);
+                $routine = ! empty($routineId)
+                    ? Routine::with('items.exerciseable')->where('user_id', $userId)->find($routineId)
                     : null;
 
-                $items = $this->hydrateWatchExercises($userId, $payload['ex'] ?? []);
+                if ($routine) {
+                    $items = $this->buildItemsFromRoutine($userId, $routine, $startedTs);
+                } elseif (! empty($payload['ex']) && is_array($payload['ex'])) {
+                    $items = $this->hydrateWatchExercises($userId, $payload['ex']);
+                } else {
+                    $items = [];
+                }
 
                 $workout = Workout::create([
                     'user_id' => $userId,
-                    'routine_id' => $validRoutineId,
-                    'title' => (string) ($payload['title'] ?? 'Тренировка'),
+                    'routine_id' => $routine?->id,
+                    'title' => (string) ($payload['t'] ?? ($payload['title'] ?? ($routine?->title ?? 'Тренировка'))),
                     'status' => 'in_progress',
                     'version' => 1,
                     'started_at' => $startedAt,
                     'items' => $items,
-                    'timer_state' => $syncService->defaultTimer(),
                     'processed_ops' => [$opId],
                 ]);
             }
@@ -201,23 +196,22 @@ class WatchApiController extends Controller
             ], 3600);
 
             $state = $syncService->formatState($workout);
+            $resp = [
+                'id' => $workout->id,
+                'st' => $workout->status,
+                'v' => $state['version'],
+            ];
 
-            return response()->json([
-                'workout_id' => $workout->id,
-                'status' => $workout->status,
-                'version' => $state['version'],
-                'st' => $state['started_at_ts'],
-                'server_ts' => $state['server_ts'],
-                'timer_state' => $state['timer_state'],
-                'ex' => $this->mapItemsToWatch($state['items']),
-            ]);
+            if ($alreadyExisted) {
+                $resp['el'] = $state['elapsed_sec'];
+                $resp['ex'] = $this->mapItemsToWatch($state['items']);
+            }
+
+            return response()->json($resp);
         }
 
         if (! $workout) {
-            return response()->json([
-                'status' => 'not_found',
-                'server_ts' => now()->timestamp,
-            ], 404);
+            return response()->json(['st' => 'not_found'], 404);
         }
 
         if ($type === 'WORKOUT_FINISH') {
@@ -227,23 +221,15 @@ class WatchApiController extends Controller
                 is_array($payload['hr'] ?? null) ? $payload['hr'] : []
             );
 
-            return response()->json([
-                'workout_id' => $workout->id,
-                'status' => 'completed',
-                'server_ts' => now()->timestamp,
-            ]);
+            return response()->json(['id' => $workout->id, 'st' => 'completed']);
         }
 
         $state = $syncService->applyCommand($workout, $opId, $type, $payload);
 
         return response()->json([
-            'workout_id' => $workout->id,
-            'status' => $state['status'],
-            'version' => $state['version'],
-            'st' => $state['started_at_ts'],
-            'server_ts' => $state['server_ts'],
-            'timer_state' => $state['timer_state'],
-            'ex' => $this->mapItemsToWatch($state['items']),
+            'id' => $workout->id,
+            'st' => $state['status'],
+            'v' => $state['version'],
         ]);
     }
 
@@ -252,90 +238,52 @@ class WatchApiController extends Controller
         $validated = $request->validate([
             'workout_id' => ['nullable', 'integer'],
         ]);
-
         $syncService->cancelActiveForUser($request->user()->id, $validated['workout_id'] ?? null);
 
-        return response()->json([
-            'status' => 'cancelled',
-            'server_ts' => now()->timestamp,
-        ]);
+        return response()->json(['st' => 'cancelled']);
     }
 
-    public function sync(Request $request, WorkoutSyncService $syncService): JsonResponse
+    private function buildItemsFromRoutine(int $userId, Routine $routine, int $startedTs): array
     {
-        $validated = $request->validate([
-            'workout_id' => ['nullable', 'integer'],
-            'routine_id' => ['nullable', 'integer'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'started_at_ts' => ['nullable', 'integer'],
-            'finished' => ['boolean'],
-            'cancelled' => ['boolean'],
-            'update_routine' => ['boolean'],
-            'ex' => ['nullable', 'array'],
-            'hr' => ['nullable', 'array'],
-        ]);
-        $userId = $request->user()->id;
-        if (! empty($validated['cancelled'])) {
-            $syncService->cancelActiveForUser($userId, $validated['workout_id'] ?? null);
+        $baseIds = $routine->items
+            ->where('exerciseable_type', Exercise::class)
+            ->pluck('exerciseable_id');
 
-            return response()->json([
-                'status' => 'cancelled',
-                'server_ts' => now()->timestamp,
-            ]);
-        }
-        $workout = ! empty($validated['workout_id'])
-            ? Workout::where('user_id', $userId)->find($validated['workout_id'])
-            : Workout::where('user_id', $userId)->where('status', 'in_progress')->latest('started_at')->first();
-        if (! $workout) {
-            $startedTs = (int) ($validated['started_at_ts'] ?? now()->timestamp);
-            $clientStarted = Carbon::createFromTimestamp($startedTs, config('app.timezone'));
-            $startedAt = abs(now()->diffInSeconds($clientStarted, false)) > 120 ? now() : $clientStarted;
-            $validRoutineId = ! empty($validated['routine_id'])
-                ? Routine::where('user_id', $userId)->whereKey($validated['routine_id'])->value('id')
-                : null;
-            $workout = new Workout([
-                'user_id' => $userId,
-                'routine_id' => $validRoutineId,
-                'title' => $validated['title'] ?? 'Тренировка',
-                'status' => 'in_progress',
-                'version' => 1,
-                'started_at' => $startedAt,
-                'items' => [],
-                'timer_state' => $syncService->defaultTimer(),
-            ]);
-        }
-        if (! empty($validated['ex'])) {
-            $workout->items = $this->hydrateWatchExercises($userId, $validated['ex'], $workout->items ?? []);
-        }
-        if (! empty($validated['finished'])) {
-            $syncService->finishWorkout(
-                $workout,
-                ! empty($validated['update_routine']),
-                $validated['hr'] ?? []
-            );
+        $overrides = UserExerciseOverride::query()
+            ->where('user_id', $userId)
+            ->whereIn('exercise_id', $baseIds)
+            ->get()
+            ->keyBy('exercise_id');
 
-            return response()->json([
-                'workout_id' => $workout->id,
-                'status' => 'completed',
-                'server_ts' => now()->timestamp,
-            ]);
-        }
-        $workout->version = ((int) $workout->version) + 1;
-        $workout->save();
-        Cache::store('file')->put("user:{$userId}:active_workout_meta", [
-            'id' => $workout->id,
-            'started_at_ts' => $workout->started_at->timestamp,
-        ], 3600);
-        $state = $syncService->formatState($workout);
+        return $routine->items->map(function ($item, int $idx) use ($overrides, $startedTs) {
+            $ex = $item->exerciseable;
+            $isCustom = $ex instanceof UserExercise;
+            $resolved = $isCustom ? null : UserExerciseOverride::resolveFor($ex, $overrides->get($ex->id));
 
-        return response()->json([
-            'workout_id' => $workout->id,
-            'status' => 'in_progress',
-            'version' => $state['version'],
-            'st' => $state['started_at_ts'],
-            'server_ts' => $state['server_ts'],
-            'timer_state' => $state['timer_state'],
-        ]);
+            return [
+                'uid' => "w_{$startedTs}_{$idx}",
+                'routine_item_id' => $item->id,
+                'exercise_type' => $isCustom ? 'custom' : 'base',
+                'exercise_id' => $ex->id,
+                'name' => $isCustom ? $ex->name : $resolved['name_ru'],
+                'short_name' => $isCustom ? $ex->short_name : $resolved['short_name_ru'],
+                'preview_url' => $isCustom ? $ex->preview_url : $resolved['preview_url'],
+                'primary_muscle' => $isCustom ? $ex->primary_muscle : $resolved['primary_muscle'],
+                'secondary_muscles' => $isCustom ? ($ex->secondary_muscles ?? []) : $resolved['secondary_muscles'],
+                'metric_type' => $item->metric_type ?? 'weight_reps',
+                'feeling' => $item->feeling ?? '',
+                'rest_seconds' => $item->rest_seconds ?? 90,
+                'notes' => $item->notes ?? '',
+                'sets' => array_map(fn (array $s) => [
+                    'weight' => (float) ($s['weight'] ?? 0),
+                    'reps' => (int) ($s['reps'] ?? 0),
+                    'duration' => (string) ($s['duration'] ?? '01:00'),
+                    'distance' => (float) ($s['distance'] ?? 0),
+                    'completed' => false,
+                ], $item->sets ?: [['weight' => 20, 'reps' => 10]]),
+                'expanded' => $idx === 0,
+            ];
+        })->values()->all();
     }
 
     private function hydrateWatchExercises(int $userId, array $incomingEx, array $existingItems = []): array
@@ -343,6 +291,7 @@ class WatchApiController extends Controller
         $existingByUid = collect($existingItems)->keyBy('uid');
         $baseIds = collect($incomingEx)->where('et', 'base')->pluck('eid')->filter()->unique();
         $customIds = collect($incomingEx)->where('et', 'custom')->pluck('eid')->filter()->unique();
+
         $baseExercises = Exercise::whereIn('id', $baseIds)->get()->keyBy('id');
         $overrides = UserExerciseOverride::where('user_id', $userId)->whereIn('exercise_id', $baseIds)->get()->keyBy('exercise_id');
         $customExercises = UserExercise::where('user_id', $userId)->whereIn('id', $customIds)->get()->keyBy('id');
@@ -354,6 +303,7 @@ class WatchApiController extends Controller
             $eid = (int) ($wEx['eid'] ?? ($prev['exercise_id'] ?? 0));
             $fullName = $prev['name'] ?? ($wEx['n'] ?? 'Упражнение');
             $previewUrl = $prev['preview_url'] ?? null;
+
             if ($previewUrl === null && $eid > 0) {
                 if ($et === 'custom' && ($cEx = $customExercises->get($eid))) {
                     $fullName = $prev['name'] ?? $cEx->name;
@@ -393,23 +343,41 @@ class WatchApiController extends Controller
 
     private function mapItemsToWatch(array $items): array
     {
-        return array_map(fn (array $item) => [
-            'uid' => $item['uid'],
-            'rid' => $item['routine_item_id'] ?? null,
-            'et' => $item['exercise_type'] ?? 'base',
-            'eid' => $item['exercise_id'] ?? 0,
-            'n' => $item['short_name'] ?? $item['name'],
-            'pm' => $item['primary_muscle'] ?? 'other',
-            'sm' => $item['secondary_muscles'] ?? [],
-            'mt' => $item['metric_type'] ?? 'weight_reps',
-            'rs' => $item['rest_seconds'] ?? 90,
-            's' => array_map(fn (array $s) => [
-                'w' => (float) ($s['weight'] ?? 0),
-                'r' => (int) ($s['reps'] ?? 0),
-                'd' => (string) ($s['duration'] ?? '01:00'),
-                'km' => (float) ($s['distance'] ?? 0),
-                'c' => ! empty($s['completed']),
-            ], $item['sets'] ?? []),
-        ], $items);
+        return array_map(function (array $item) {
+            $mt = $item['metric_type'] ?? 'weight_reps';
+            $rs = (int) ($item['rest_seconds'] ?? 90);
+            $row = [
+                'uid' => $item['uid'],
+                'n' => $item['short_name'] ?? $item['name'],
+                'mt' => $mt,
+                's' => array_map(fn (array $s) => $this->compactSet($s, $mt), $item['sets'] ?? []),
+            ];
+            if ($rs !== 90) {
+                $row['rs'] = $rs;
+            }
+
+            return $row;
+        }, $items);
+    }
+
+    private function compactSet(array $s, string $mt): array
+    {
+        $out = [];
+        if ($mt === 'weight_reps') {
+            $out['w'] = (float) ($s['weight'] ?? 0);
+            $out['r'] = (int) ($s['reps'] ?? 0);
+        } elseif ($mt === 'reps_only') {
+            $out['r'] = (int) ($s['reps'] ?? 0);
+        } elseif ($mt === 'duration') {
+            $out['d'] = (string) ($s['duration'] ?? '01:00');
+        } else {
+            $out['d'] = (string) ($s['duration'] ?? '01:00');
+            $out['km'] = (float) ($s['distance'] ?? 0);
+        }
+        if (! empty($s['completed'])) {
+            $out['c'] = true;
+        }
+
+        return $out;
     }
 }

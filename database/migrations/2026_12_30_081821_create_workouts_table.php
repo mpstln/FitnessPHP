@@ -14,6 +14,7 @@ return new class extends Migration
             $table->foreignId('routine_id')->nullable()->constrained()->nullOnDelete();
             $table->string('title');
             $table->string('status', 20)->default('in_progress')->index();
+            $table->unsignedInteger('version')->default(1);
             $table->timestamp('started_at');
             $table->timestamp('notify_at')->nullable()->index();
             $table->timestamp('notified_at')->nullable();
@@ -24,6 +25,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('max_heart_rate')->nullable();
             $table->unsignedSmallInteger('calories')->nullable();
             $table->json('items');
+            $table->json('processed_ops')->nullable();
             $table->json('muscle_stats')->nullable();
             $table->json('hr_samples')->nullable();
             $table->string('intervals_activity_id')->nullable();
