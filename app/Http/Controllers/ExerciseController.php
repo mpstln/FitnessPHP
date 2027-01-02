@@ -48,6 +48,7 @@ class ExerciseController extends Controller
                 'exercises.equipment',
                 'exercises.primary_muscle',
                 'exercises.gif_url',
+                'exercises.video_url',
                 'exercises.images',
             ])
             ->selectRaw('CASE WHEN fav.id IS NOT NULL THEN 1 ELSE 0 END as is_fav')
@@ -108,8 +109,10 @@ class ExerciseController extends Controller
             $ov = $overrides->get($ex->id);
             $pm = $ov?->primary_muscle ?: $ex->primary_muscle;
             $eq = $ov?->equipment ?: $ex->equipment;
-            $gif = $ov && $ov->gif_url !== null ? $ov->gif_url : $ex->gif_url;
-            $imgs = $ov && $ov->images !== null ? $ov->images : ($ex->images ?? []);
+            $vid = ($ov && ! empty($ov->video_url)) ? $ov->video_url : $ex->video_url;
+            $gif = ($ov && ! empty($ov->gif_url)) ? $ov->gif_url : $ex->gif_url;
+            $imgs = ($ov && ! empty($ov->images)) ? $ov->images : ($ex->images ?? []);
+            $directVid = ($vid && preg_match('/\.(mp4|webm)(\?.*)?$/i', $vid)) ? $vid : null;
 
             return [
                 'key' => 'base-'.$ex->id,
@@ -122,7 +125,7 @@ class ExerciseController extends Controller
                 'primary_muscle_label' => $muscleLabels[$pm] ?? $pm,
                 'equipment' => $eq,
                 'equipment_label' => $equipmentLabels[$eq] ?? $eq,
-                'preview_url' => $gif ?: ($imgs[0] ?? null),
+                'preview_url' => $directVid ?: ($gif ?: ($imgs[0] ?? null)),
                 'is_favorite' => $favoriteIds->contains($ex->id),
             ];
         });
@@ -236,9 +239,10 @@ class ExerciseController extends Controller
         $pm = $ov?->primary_muscle ?: $ex->primary_muscle;
         $eq = $ov?->equipment ?: $ex->equipment;
         $sec = $ov && $ov->secondary_muscles !== null ? $ov->secondary_muscles : ($ex->secondary_muscles ?? []);
-        $gif = $ov && $ov->gif_url !== null ? $ov->gif_url : ($ex->gif_url ?? '');
+        $vid = $ov && $ov->video_url !== null ? $ov->video_url : $ex->video_url;
+        $gif = $ov && $ov->gif_url !== null ? $ov->gif_url : $ex->gif_url;
         $imgs = $ov && $ov->images !== null ? $ov->images : ($ex->images ?? []);
-        $vid = $ov && $ov->video_url !== null ? $ov->video_url : ($ex->video_url ?? '');
+        $directVid = ($vid && preg_match('/\.(mp4|webm)(\?.*)?$/i', $vid)) ? $vid : null;
         $instr = $ov && $ov->instructions_ru !== null ? $ov->instructions_ru : ($ex->instructions_ru ?? []);
 
         return response()->json([
@@ -256,6 +260,7 @@ class ExerciseController extends Controller
             'secondary_muscles_labels' => collect($sec)->map(fn ($m) => $muscleLabels[$m] ?? $m)->join(', '),
             'equipment' => $eq,
             'equipment_label' => $equipmentLabels[$eq] ?? $eq,
+            'preview_url' => $directVid ?: ($gif ?: ($imgs[0] ?? null)),
             'gif_url' => $gif,
             'images' => $imgs,
             'video_url' => $vid,
@@ -284,8 +289,8 @@ class ExerciseController extends Controller
             'primary_muscle' => $validated['primary_muscle'],
             'secondary_muscles' => array_values($validated['secondary_muscles'] ?? []),
             'equipment' => $validated['equipment'],
-            'gif_url' => $validated['gif_url'] ?? '',
-            'video_url' => $validated['video_url'] ?? '',
+            'gif_url' => $validated['gif_url'] ?: null,
+            'video_url' => $validated['video_url'] ?: null,
             'images' => array_values(array_filter($validated['images'] ?? [])),
             'instructions_ru' => array_values(array_filter($validated['instructions_ru'] ?? [])),
         ];

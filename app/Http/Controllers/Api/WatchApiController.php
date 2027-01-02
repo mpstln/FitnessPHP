@@ -92,7 +92,8 @@ class WatchApiController extends Controller
             ];
         })->values();
 
-        return response()->json(['routines' => $compact]);
+        return response()->json(['routines' => $compact])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     public function active(Request $request, WorkoutSyncService $syncService): JsonResponse
@@ -101,22 +102,20 @@ class WatchApiController extends Controller
         $forceSync = $tokenId
             ? (bool) Cache::store('file')->pull("watch_force_sync:{$tokenId}", false)
             : false;
-
         $workout = Workout::query()
             ->where('user_id', $request->user()->id)
             ->where('status', 'in_progress')
             ->latest('started_at')
             ->first();
-
         if (! $workout) {
             $resp = ['active' => null];
             if ($forceSync) {
                 $resp['sync'] = true;
             }
 
-            return response()->json($resp);
+            return response()->json($resp)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
-
         $state = $syncService->formatState($workout);
         $resp = [
             'el' => $state['elapsed_sec'],
@@ -131,7 +130,8 @@ class WatchApiController extends Controller
             $resp['sync'] = true;
         }
 
-        return response()->json($resp);
+        return response()->json($resp)
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     public function command(Request $request, WorkoutSyncService $syncService): JsonResponse
@@ -148,20 +148,24 @@ class WatchApiController extends Controller
         $payload = $validated['payload'] ?? [];
 
         if ($type === 'WORKOUT_CANCEL') {
-            $syncService->cancelActiveForUser($userId, $validated['workout_id'] ?? null);
+            Cache::put("user:{$userId}:watch_cancel_lock", now()->timestamp + 15, 30);
+            $wkId = $validated['workout_id'] ?? ($payload['workout_id'] ?? null);
+            $syncService->cancelActiveForUser($userId, $wkId ? (int) $wkId : null);
 
-            return response()->json(['st' => 'cancelled']);
+            return response()->json(['st' => 'cancelled'])
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
-
         $workout = ! empty($validated['workout_id'])
             ? Workout::where('user_id', $userId)->find($validated['workout_id'])
             : Workout::where('user_id', $userId)->where('status', 'in_progress')->latest('started_at')->first();
-
         if ($type === 'WORKOUT_START') {
+            $cancelLockUntil = (int) Cache::get("user:{$userId}:watch_cancel_lock", 0);
+            if (! $workout && $cancelLockUntil >= now()->timestamp) {
+                return response()->json(['st' => 'cancelled']);
+            }
+            $startedTs = (int) ($payload['st'] ?? ($payload['started_at_ts'] ?? now()->timestamp));
             $alreadyExisted = $workout !== null;
-
             if (! $workout) {
-                $startedTs = (int) ($payload['st'] ?? ($payload['started_at_ts'] ?? now()->timestamp));
                 $clientStarted = Carbon::createFromTimestamp($startedTs, config('app.timezone'));
                 $startedAt = abs(now()->diffInSeconds($clientStarted, false)) > 120 ? now() : $clientStarted;
 
@@ -235,12 +239,13 @@ class WatchApiController extends Controller
 
     public function cancel(Request $request, WorkoutSyncService $syncService): JsonResponse
     {
-        $validated = $request->validate([
-            'workout_id' => ['nullable', 'integer'],
-        ]);
-        $syncService->cancelActiveForUser($request->user()->id, $validated['workout_id'] ?? null);
+        $userId = $request->user()->id;
+        $wkId = $request->input('workout_id') ? (int) $request->input('workout_id') : null;
+        Cache::put("user:{$userId}:watch_cancel_lock", now()->timestamp + 15, 30);
+        $syncService->cancelActiveForUser($userId, $wkId);
 
-        return response()->json(['st' => 'cancelled']);
+        return response()->json(['st' => 'cancelled'])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     private function buildItemsFromRoutine(int $userId, Routine $routine, int $startedTs): array

@@ -290,10 +290,7 @@ export function exerciseCatalog(
                             this.active.primary_muscle_label;
                         card.equipment = this.active.equipment;
                         card.equipment_label = this.active.equipment_label;
-                        card.preview_url =
-                            this.active.gif_url ||
-                            this.active.images[0] ||
-                            null;
+                        card.preview_url = this.active.preview_url;
                     }
                     this.showToast("Изменения сохранены");
                 }

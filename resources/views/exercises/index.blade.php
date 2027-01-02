@@ -110,11 +110,14 @@
                                 <x-icon name="star" :size="16" />
                             </button>
 
-                            <template x-if="ex.preview_url">
+                            <template x-if="ex.preview_url && /\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)">
+                                <video :src="ex.preview_url" autoplay loop muted playsinline x-on:error="ex.preview_url = null"></video>
+                            </template>
+                            <template x-if="ex.preview_url && !/\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)">
                                 <img :src="ex.preview_url" :alt="ex.name_ru" loading="lazy" referrerpolicy="no-referrer" x-on:error="ex.preview_url = null">
                             </template>
                             <template x-if="!ex.preview_url">
-                                <span class="text-gray-400 text-xs">Нет фото</span>
+                                <span class="text-blue-600 font-extrabold text-4xl select-none" x-text="ex.name_ru.charAt(0).toUpperCase()"></span>
                             </template>
                         </div>
 

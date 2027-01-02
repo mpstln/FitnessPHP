@@ -73,6 +73,10 @@ class Exercise extends Model
 
     public function getPreviewUrlAttribute(): ?string
     {
+        if ($this->video_url && preg_match('/\.(mp4|webm)(\?.*)?$/i', $this->video_url)) {
+            return $this->video_url;
+        }
+
         return $this->gif_url ?: ($this->images[0] ?? null);
     }
 

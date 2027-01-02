@@ -156,7 +156,7 @@ body.hevy-body {
 .ex-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-card); color: var(--text-main); display: flex; flex-direction: column; cursor: pointer; text-align: left; transition: border-color 0.2s var(--ease); position: relative; }
 .ex-card:hover { border-color: var(--accent); }
 .ex-thumb { height: 185px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 10px; border-radius: var(--radius-card) var(--radius-card) 0 0; overflow: hidden; }
-.ex-thumb img, .media-card img, .media-card video { max-height: 100%; max-width: 100%; object-fit: contain; }
+.ex-thumb img, .ex-thumb video, .media-card img, .media-card video { max-height: 100%; max-width: 100%; object-fit: contain; }
 .ex-body { padding: 14px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
 .ex-pager { margin-top: 20px; background: var(--bg-card); padding: 12px 16px; border-radius: var(--radius-card); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 .media-card { border-radius: 10px; padding: 10px; display: flex; justify-content: center; background: #fff; }
@@ -174,7 +174,7 @@ body.hevy-body {
 .rt-card, .wk-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-card); padding: 14px; margin-bottom: 12px; position: relative; transition: border-color 0.18s; }
 .rt-head, .wk-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .rt-thumb, .wk-thumb { width: 46px; height: 46px; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-.rt-thumb img, .wk-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.rt-thumb img, .rt-thumb video, .wk-thumb img, .wk-thumb video { width: 100%; height: 100%; object-fit: contain; }
 .rt-dots, .wk-dots { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 6px; border-radius: 8px; display: inline-flex; align-items: center; }
 .rt-menu, .wk-menu { position: absolute; right: 14px; top: 54px; z-index: 40; width: 225px; background: var(--bg-sidebar); border: 1px solid var(--border-color); border-radius: 12px; padding: 6px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65); }
 .rt-menu button, .wk-menu button { width: 100%; text-align: left; background: transparent; border: none; color: var(--text-main); padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
@@ -196,7 +196,7 @@ body.hevy-body {
 .wk-play { width: 38px; height: 38px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .wk-play.running { background: var(--danger-soft); color: #f87171; border-color: var(--danger); }
 .wk-timer-box { margin-top: 10px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.wk-rest-bar { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 40; background: var(--bg-sidebar); border: 1px solid var(--accent); border-radius: 999px; padding: 10px 18px; display: flex; align-items: center; gap: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7); }
+.wk-rest-bar { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 40; background: var(--bg-sidebar); border: 1px solid var(--accent); border-radius: 999px; padding: 10px 18px; display: flex; align-items: center; gap: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7); }
 /* Календарь */
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--border-color); gap: 1px; border: 1px solid var(--border-color); border-radius: var(--radius-card); overflow: hidden; }
 .cal-dow { background: var(--bg-sidebar); padding: 10px 6px; text-align: center; font-size: 12px; font-weight: 700; color: var(--text-muted); }
@@ -234,15 +234,14 @@ background: var(--bg-sidebar); border-top: 1px solid var(--border-color);
 .mobile-bar a.active { color: var(--accent); }
 }
 @media (min-width: 901px) {
-.m-backdrop, .m-backdrop-dark { padding-left: 264px; }
+    .m-backdrop, .m-backdrop-dark { padding-left: 264px; }
+    .wk-rest-bar { left: calc(50% + 124px); }
 }
 @media (max-width: 768px) {
-.ex-filters { grid-template-columns: 1fr; }
-.cal-cell { min-height: 80px; padding: 4px; }
-.cal-ev { font-size: 10px; padding: 2px 4px; }
+    .ex-filters { grid-template-columns: 1fr; }
+    .cal-cell { min-height: 80px; padding: 4px; }
+    .cal-ev { font-size: 10px; padding: 2px 4px; }
 }
-
-/* Авто-адаптация стандартных классов под тёмную тему */
 .hevy-body .text-gray-900,
 .hevy-body .text-gray-800 { color: var(--text-main) !important; }
 .hevy-body .text-gray-700,
@@ -252,14 +251,11 @@ background: var(--bg-sidebar); border-top: 1px solid var(--border-color);
 .hevy-body .bg-gray-200 { background-color: var(--bg-input) !important; }
 .hevy-body .border-gray-200,
 .hevy-body .border-gray-300 { border-color: var(--border-color) !important; }
-
-/* Мобильный полишинг (safe-area, крупные тап-зоны, компактные сеты) */
 .mobile-bar {
     padding-bottom: env(safe-area-inset-bottom, 0px);
     height: calc(62px + env(safe-area-inset-bottom, 0px));
 }
 .mobile-bar a { min-width: 56px; padding: 6px 4px; border-radius: 10px; transition: color 0.15s; }
-
 @media (max-width: 640px) {
     .page-wrap, .page-wrap-narrow { padding: 14px 12px; }
     .page-title { font-size: 19px; }
@@ -273,9 +269,23 @@ background: var(--bg-sidebar); border-top: 1px solid var(--border-color);
     .rt-num, .wk-num { width: 30px; height: 38px; }
     .wk-rest-bar {
         width: calc(100% - 24px);
+        max-width: 420px;
         justify-content: space-between;
-        padding: 10px 14px;
+        gap: 6px;
+        padding: 8px 10px;
         bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    }
+    .wk-rest-bar strong {
+        font-size: 15px;
+    }
+    .wk-rest-bar .btn {
+        padding: 0 8px;
+        font-size: 11px;
+        height: 28px;
+    }
+    .wk-rest-bar .btn:last-child {
+        padding: 0 11px;
+        border-radius: 999px;
     }
     .ex-pager { justify-content: center; text-align: center; }
 }

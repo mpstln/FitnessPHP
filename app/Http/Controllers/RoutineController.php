@@ -133,7 +133,7 @@ class RoutineController extends Controller
                 $join->on('exercises.id', '=', 'fav.exercise_id')
                     ->where('fav.user_id', '=', $request->user()->id);
             })
-            ->select(['exercises.id', 'exercises.name_ru', 'exercises.name_en', 'exercises.primary_muscle', 'exercises.secondary_muscles', 'exercises.equipment', 'exercises.gif_url', 'exercises.images', 'exercises.short_name_ru'])
+            ->select(['exercises.id', 'exercises.name_ru', 'exercises.name_en', 'exercises.primary_muscle', 'exercises.secondary_muscles', 'exercises.equipment', 'exercises.gif_url', 'exercises.video_url', 'exercises.images', 'exercises.short_name_ru'])
             ->selectRaw('CASE WHEN fav.id IS NOT NULL THEN 1 ELSE 0 END as is_fav')
             ->when($onlyFavorites, fn ($query) => $query->whereNotNull('fav.id'))
             ->when($q !== '', fn ($query) => $query->where(function ($sub) use ($q) {

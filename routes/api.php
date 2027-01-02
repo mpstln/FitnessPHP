@@ -31,7 +31,7 @@ Route::middleware(['auth:sanctum', 'throttle:180,1'])
             return $ctrl->command($request, $syncService);
         });
 
-        Route::post('/workouts/cancel', function (Request $request, WatchApiController $ctrl, WorkoutSyncService $syncService) {
+        Route::match(['get', 'post'], '/workouts/cancel', function (Request $request, WatchApiController $ctrl, WorkoutSyncService $syncService) {
             abort_unless($request->user()->tokenCan('watch:sync'), 403);
 
             return $ctrl->cancel($request, $syncService);

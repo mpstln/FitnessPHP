@@ -32,8 +32,10 @@ class UserExerciseOverride extends Model
 
     public static function resolveFor(Exercise $ex, ?self $ov): array
     {
+        $vid = $ov && $ov->video_url !== null ? $ov->video_url : $ex->video_url;
         $gif = $ov && $ov->gif_url !== null ? $ov->gif_url : $ex->gif_url;
         $imgs = $ov && $ov->images !== null ? $ov->images : ($ex->images ?? []);
+        $directVid = ($vid && preg_match('/\.(mp4|webm)(\?.*)?$/i', $vid)) ? $vid : null;
 
         return [
             'name_ru' => $ov?->name_ru ?: $ex->name_ru,
@@ -42,7 +44,7 @@ class UserExerciseOverride extends Model
             'secondary_muscles' => $ov && $ov->secondary_muscles !== null
                 ? $ov->secondary_muscles
                 : ($ex->secondary_muscles ?? []),
-            'preview_url' => $gif ?: ($imgs[0] ?? null),
+            'preview_url' => $directVid ?: ($gif ?: ($imgs[0] ?? null)),
         ];
     }
 }

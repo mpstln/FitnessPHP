@@ -67,7 +67,10 @@
                 <div class="panel mb-0 p-4">
                     <div class="flex items-center gap-3 mb-3">
                         <div class="rt-thumb !w-10 !h-10 !rounded-full shrink-0">
-                            @if(!empty($item['preview_url']))
+                            @if(!empty($item['preview_url']) && preg_match('/\.(mp4|webm)(\?.*)?$/i', $item['preview_url']))
+                            <video src="{{ $item['preview_url'] }}" autoplay loop muted playsinline onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"></video>
+                            <span style="display:none" class="text-blue-600 font-extrabold text-sm">{{ mb_substr($item['name'], 0, 1) }}</span>
+                            @elseif(!empty($item['preview_url']))
                             <img src="{{ $item['preview_url'] }}" alt="{{ $item['name'] }}" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'">
                             <span style="display:none" class="text-blue-600 font-extrabold text-sm">{{ mb_substr($item['name'], 0, 1) }}</span>
                             @else

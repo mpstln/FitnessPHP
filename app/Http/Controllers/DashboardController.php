@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Exercise;
 use App\Models\Routine;
+use App\Models\UserExercise;
+use App\Models\UserExerciseOverride;
 use App\Models\UserStat;
 use App\Models\Workout;
 use Illuminate\Http\Request;
@@ -33,6 +35,44 @@ class DashboardController extends Controller
             ->latest('started_at')
             ->limit(10)
             ->get();
+
+        // Подтягиваем актуальные ссылки на видео/GIF/фото для упражнений в ленте
+        $baseIds = [];
+        $customIds = [];
+        foreach ($recentWorkouts as $w) {
+            foreach ($w->items ?? [] as $item) {
+                if (($item['exercise_type'] ?? '') === 'custom' && ! empty($item['exercise_id'])) {
+                    $customIds[] = (int) $item['exercise_id'];
+                } elseif (! empty($item['exercise_id'])) {
+                    $baseIds[] = (int) $item['exercise_id'];
+                }
+            }
+        }
+
+        $baseExercises = Exercise::whereIn('id', array_unique($baseIds))->get()->keyBy('id');
+        $overrides = UserExerciseOverride::where('user_id', $userId)
+            ->whereIn('exercise_id', array_unique($baseIds))
+            ->get()
+            ->keyBy('exercise_id');
+        $customExercises = UserExercise::where('user_id', $userId)
+            ->whereIn('id', array_unique($customIds))
+            ->get()
+            ->keyBy('id');
+
+        foreach ($recentWorkouts as $w) {
+            $items = $w->items ?? [];
+            foreach ($items as &$item) {
+                $eid = (int) ($item['exercise_id'] ?? 0);
+                if (($item['exercise_type'] ?? '') === 'custom' && ($cEx = $customExercises->get($eid))) {
+                    $item['preview_url'] = $cEx->preview_url;
+                } elseif (($bEx = $baseExercises->get($eid))) {
+                    $resolved = UserExerciseOverride::resolveFor($bEx, $overrides->get($eid));
+                    $item['preview_url'] = $resolved['preview_url'];
+                }
+            }
+            unset($item);
+            $w->items = $items;
+        }
 
         $monthStat = UserStat::query()
             ->where('user_id', $userId)
