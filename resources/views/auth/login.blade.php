@@ -2,8 +2,6 @@
     <h1 class="text-xl font-extrabold text-center mb-1">Вход в аккаунт</h1>
     <p class="text-xs text-gray-400 text-center mb-5">Введите данные для синхронизации тренировок</p>
 
-    <x-auth-session-status class="mb-4" :status="session('status')" />
-
     <form method="POST" action="{{ route('login') }}" class="stack-md">
         @csrf
 

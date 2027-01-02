@@ -268,9 +268,11 @@ class RoutineController extends Controller
             }
         });
 
+        session()->flash('status', 'Шаблон сохранён');
+
         return response()->json([
             'id' => $routine->id,
-            'redirect_url' => route('routines.edit', $routine),
+            'redirect_url' => route('routines.index'),
             'start_url' => route('workouts.start', $routine),
             'message' => 'Шаблон сохранён',
         ]);

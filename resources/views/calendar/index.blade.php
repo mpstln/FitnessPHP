@@ -8,10 +8,6 @@
     @endphp
 
     <div class="page-wrap" x-data="calendarPage(@js($days), @js(now()->format('Y-m-d')))" @keydown.escape.window="selectedDate = null">
-        @if(session('status'))
-        <div class="alert-ok">{{ session('status') }}</div>
-        @endif
-
         <div class="page-head">
             <div class="row-gap">
                 <a href="{{ route('calendar.index', ['month' => $prevMonth]) }}" class="btn btn-gray btn-sm" title="Предыдущий месяц">

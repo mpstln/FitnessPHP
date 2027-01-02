@@ -6,8 +6,9 @@ use App\Jobs\SyncWorkoutToIntervalsJob;
 use App\Models\Routine;
 use App\Models\UserStat;
 use App\Models\Workout;
-use Illuminate\Support\Facades\Cache;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class WorkoutSyncService
 {
@@ -114,6 +115,26 @@ class WorkoutSyncService
                     unset($item);
                     break;
 
+                case 'EX_COPY':
+                    foreach (array_values($items) as $i => $item) {
+                        if (($item['uid'] ?? '') === ($payload['ex_uid'] ?? '')) {
+                            $copy = $item;
+                            $copy['uid'] = (string) ($payload['new_uid'] ?? Str::uuid());
+                            $copy['routine_item_id'] = null;
+                            $copy['sets'] = array_map(fn (array $s) => [...$s, 'completed' => false], $copy['sets'] ?? []);
+                            array_splice($items, $i + 1, 0, [$copy]);
+                            break;
+                        }
+                    }
+                    break;
+
+                case 'EX_REMOVE':
+                    $items = array_values(array_filter(
+                        $items,
+                        fn (array $i) => ($i['uid'] ?? '') !== ($payload['ex_uid'] ?? '')
+                    ));
+                    break;
+
                 case 'ITEMS_REPLACE':
                     if (isset($payload['items']) && is_array($payload['items'])) {
                         $items = $payload['items'];
@@ -149,7 +170,7 @@ class WorkoutSyncService
         });
     }
 
-    public function finishWorkout(Workout $workout, bool $updateRoutine = false, array $hrSamples = []): Workout
+    public function finishWorkout(Workout $workout, bool $updateRoutine = false, array $hrSamples = [], ?int $finishedAtTs = null): Workout
     {
         if ($workout->status === 'completed') {
             return $workout;
@@ -192,6 +213,12 @@ class WorkoutSyncService
         }
 
         $finishedAt = now();
+        if ($finishedAtTs !== null && $finishedAtTs > 0) {
+            $clientFinished = Carbon::createFromTimestamp($finishedAtTs, config('app.timezone'));
+            if ($clientFinished->gte($workout->started_at) && $clientFinished->lte(now()->addMinutes(2))) {
+                $finishedAt = $clientFinished;
+            }
+        }
         $workout->status = 'completed';
         $workout->finished_at = $finishedAt;
         $workout->duration_seconds = max(1, (int) $workout->started_at->diffInSeconds($finishedAt));
@@ -209,8 +236,6 @@ class WorkoutSyncService
                 SyncWorkoutToIntervalsJob::dispatch($workout->id);
             }
         }
-
-        Cache::store('file')->forget("user:{$workout->user_id}:active_workout_meta");
 
         if ($updateRoutine && $workout->routine_id) {
             /** @var Routine|null $routine */
@@ -255,8 +280,6 @@ class WorkoutSyncService
             }
         }
         $query->delete();
-
-        Cache::store('file')->forget("user:{$userId}:active_workout_meta");
     }
 
     public function formatState(Workout $workout): array

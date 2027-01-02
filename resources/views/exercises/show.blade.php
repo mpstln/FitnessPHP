@@ -6,10 +6,6 @@
             </a>
         </div>
 
-        @if(session('status'))
-        <div class="alert-ok">{{ session('status') }}</div>
-        @endif
-
         <div class="panel p-6">
             <h1 class="text-2xl font-bold text-gray-900 mb-1.5">{{ $exercise->name_ru }}</h1>
             <p class="text-sm text-gray-600 mb-3">

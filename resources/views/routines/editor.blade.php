@@ -22,7 +22,6 @@
                 </div>
 
                 <div class="row-gap">
-                    <span x-show="saveNotice" x-text="saveNotice" class="text-xs text-green-400 font-semibold"></span>
                     <button type="button" @click="saveRoutine(false)" :disabled="saving" class="btn btn-dark btn-pill">
                         Сохранить
                     </button>
@@ -38,13 +37,13 @@
                 <template x-for="(item, idx) in items" :key="item.uid">
                     <div class="rt-card" draggable="true" @dragstart="dragIndex=idx" @dragover.prevent @drop="moveItem(dragIndex,idx)">
                         <div class="rt-head" @click="item.expanded=!item.expanded">
-                            <div class="rt-thumb">
+                            <div class="rt-thumb" @click.stop="$dispatch('open-exercise-preview', { type: item.exercise_type, id: item.exercise_id })" title="Техника выполнения">
                                 <template x-if="item.preview_url && /\.(mp4|webm)(\?.*)?$/i.test(item.preview_url)"><video :src="item.preview_url" autoplay loop muted playsinline x-on:error="item.preview_url = null"></video></template>
                                 <template x-if="item.preview_url && !/\.(mp4|webm)(\?.*)?$/i.test(item.preview_url)"><img :src="item.preview_url" :alt="item.name" referrerpolicy="no-referrer" x-on:error="item.preview_url = null"></template>
                                 <template x-if="!item.preview_url"><span class="text-blue-600 font-extrabold text-lg" x-text="item.name.charAt(0).toUpperCase()"></span></template>
                             </div>
                             <div class="flex-1 min-w-0">
-                                <div class="text-base font-semibold text-zinc-100" x-text="item.name"></div>
+                                <div class="text-base font-semibold text-zinc-100 hover:text-sky-400 transition-colors inline-block" @click.stop="$dispatch('open-exercise-preview', { type: item.exercise_type, id: item.exercise_id })" x-text="item.name"></div>
                                 <div class="text-xs text-gray-400 mt-0.5">
                                     <span x-text="completedCount(item)+' / '+item.sets.length"></span>
                                     <span x-show="item.rest_seconds>0" x-text="' • Отдых '+formatSeconds(item.rest_seconds)"></span>

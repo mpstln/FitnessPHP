@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="row-gap">
-                    <form method="POST" action="{{ route('workouts.destroy', $workout) }}" onsubmit="if(confirm('Отменить и удалить текущую тренировку?')) { localStorage.removeItem('wk_state_{{ $workout->id }}'); localStorage.removeItem('wk_outbox_{{ $workout->id }}'); return true; } return false;">
+                    <form method="POST" action="{{ route('workouts.destroy', $workout) }}" @submit="if(confirm('Отменить и удалить текущую тренировку?')) { finishing = true; localStorage.removeItem('wk_state_{{ $workout->id }}'); localStorage.removeItem('wk_outbox_{{ $workout->id }}'); } else { $event.preventDefault(); }">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-dark-danger btn-pill">Отменить</button>
@@ -41,14 +41,14 @@
             <template x-for="(item, idx) in items" :key="item.uid">
                 <div class="wk-card" draggable="true" @dragstart="dragIndex=idx" @dragover.prevent @drop="moveItem(dragIndex,idx)">
                     <div class="wk-head" @click="item.expanded=!item.expanded">
-                        <div class="wk-thumb">
+                        <div class="wk-thumb" @click.stop="$dispatch('open-exercise-preview', { type: item.exercise_type, id: item.exercise_id })" title="Техника выполнения">
                             <template x-if="item.preview_url && /\.(mp4|webm)(\?.*)?$/i.test(item.preview_url)"><video :src="item.preview_url" autoplay loop muted playsinline x-on:error="item.preview_url = null"></video></template>
                             <template x-if="item.preview_url && !/\.(mp4|webm)(\?.*)?$/i.test(item.preview_url)"><img :src="item.preview_url" :alt="item.name" referrerpolicy="no-referrer" x-on:error="item.preview_url = null"></template>
                             <template x-if="!item.preview_url"><span class="text-blue-600 font-extrabold text-lg" x-text="item.name.charAt(0).toUpperCase()"></span></template>
                         </div>
 
                         <div class="flex-1 min-w-0">
-                            <div class="text-base font-semibold text-zinc-100" x-text="item.name"></div>
+                            <div class="text-base font-semibold text-zinc-100 hover:text-sky-400 transition-colors inline-block" @click.stop="$dispatch('open-exercise-preview', { type: item.exercise_type, id: item.exercise_id })" x-text="item.name"></div>
                             <div class="text-xs text-gray-400 mt-0.5">
                                 <span x-text="completedCount(item)+' / '+item.sets.length"></span>
                                 <span x-show="item.rest_seconds>0" x-text="' • Отдых '+formatDuration(item.rest_seconds)"></span>
@@ -240,18 +240,26 @@
                 </div>
 
                 <div class="max-h-64 overflow-y-auto grid gap-1.5 mb-3.5">
-                    <template x-for="ex in pickerResults" :key="ex.exercise_type+'-'+ex.exercise_id">
-                        <button type="button" @click="selectExercise(ex)" class="flex items-center gap-2.5 bg-zinc-800 border border-zinc-700 rounded-lg p-2 text-white text-left cursor-pointer hover:border-zinc-500">
-                            <div class="wk-thumb w-9 h-9">
-                                <template x-if="ex.preview_url && /\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)"><video :src="ex.preview_url" autoplay loop muted playsinline x-on:error="ex.preview_url = null"></video></template>
-                                <template x-if="ex.preview_url && !/\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)"><img :src="ex.preview_url" referrerpolicy="no-referrer" x-on:error="ex.preview_url = null"></template>
-                                <template x-if="!ex.preview_url"><span class="text-blue-600 font-extrabold" x-text="ex.name.charAt(0)"></span></template>
-                            </div>
-                            <div class="flex-1">
-                                <div class="text-xs font-semibold" x-text="ex.name"></div>
-                                <div class="text-[11px] text-gray-400" x-text="muscleLabels[ex.primary_muscle]||ex.primary_muscle"></div>
-                            </div>
-                        </button>
+                    <template x-for="(ex, pIdx) in pickerResults" :key="ex.exercise_type+'-'+ex.exercise_id">
+                        <div class="grid gap-1.5">
+                            <div
+                                x-show="pickerTab === 'all' && pIdx > 0 && !ex.is_favorite && pickerResults[pIdx - 1].is_favorite"
+                                class="border-t border-zinc-700 my-1"></div>
+                            <button type="button" @click="selectExercise(ex)" class="flex items-center gap-2.5 bg-zinc-800 border border-zinc-700 rounded-lg p-2 text-white text-left cursor-pointer hover:border-zinc-500">
+                                <div class="wk-thumb w-9 h-9">
+                                    <template x-if="ex.preview_url && /\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)"><video :src="ex.preview_url" autoplay loop muted playsinline x-on:error="ex.preview_url = null"></video></template>
+                                    <template x-if="ex.preview_url && !/\.(mp4|webm)(\?.*)?$/i.test(ex.preview_url)"><img :src="ex.preview_url" referrerpolicy="no-referrer" x-on:error="ex.preview_url = null"></template>
+                                    <template x-if="!ex.preview_url"><span class="text-blue-600 font-extrabold" x-text="ex.name.charAt(0)"></span></template>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="text-xs font-semibold truncate" x-text="ex.name"></div>
+                                    <div class="text-[11px] text-gray-400" x-text="muscleLabels[ex.primary_muscle]||ex.primary_muscle"></div>
+                                </div>
+                                <span x-show="ex.is_favorite" class="text-amber-400 pr-1" style="fill: currentColor">
+                                    <x-icon name="star" :size="14" />
+                                </span>
+                            </button>
+                        </div>
                     </template>
                 </div>
 

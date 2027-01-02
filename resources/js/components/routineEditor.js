@@ -37,7 +37,10 @@ export function routineEditor(
             primary_muscle: "chest",
             equipment: "barbell",
         },
-        gender: localStorage.getItem('body_gender') || document.body.dataset.gender || 'male',
+        gender:
+            localStorage.getItem("body_gender") ||
+            document.body.dataset.gender ||
+            "male",
         bodyPaths: null,
 
         async init() {
@@ -46,6 +49,24 @@ export function routineEditor(
             this.updateRadarChart();
             this.$watch("items", () => this.updateRadarChart(), {
                 deep: true,
+            });
+            window.addEventListener("exercise-updated", (e) => {
+                const u = e.detail;
+                if (!u) return;
+                for (const item of this.items) {
+                    if (
+                        item.exercise_type === u.exercise_type &&
+                        Number(item.exercise_id) === Number(u.exercise_id)
+                    ) {
+                        item.name =
+                            u.exercise_type === "custom"
+                                ? `${u.name_ru} (моё)`
+                                : u.name_ru;
+                        item.preview_url = u.preview_url;
+                        item.primary_muscle = u.primary_muscle;
+                        item.secondary_muscles = u.secondary_muscles || [];
+                    }
+                }
             });
         },
 
@@ -313,11 +334,28 @@ export function routineEditor(
             if (r.ok) {
                 this.customForm.name = "";
                 this.selectExercise(await r.json());
+            } else {
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message: "Не удалось создать упражнение",
+                            type: "error",
+                        },
+                    }),
+                );
             }
         },
         async saveRoutine(startAfter = false) {
             if (!this.title.trim() || !this.items.length) {
-                alert("Укажите название и добавьте хотя бы одно упражнение.");
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message:
+                                "Укажите название и добавьте хотя бы одно упражнение",
+                            type: "error",
+                        },
+                    }),
+                );
                 return;
             }
             this.saving = true;
@@ -339,7 +377,18 @@ export function routineEditor(
                         items: this.items,
                     }),
                 });
-                if (!r.ok) return;
+                if (!r.ok) {
+                    window.dispatchEvent(
+                        new CustomEvent("toast", {
+                            detail: {
+                                message: "Не удалось сохранить шаблон",
+                                type: "error",
+                            },
+                        }),
+                    );
+                    return;
+                }
+
                 const d = await r.json();
 
                 if (startAfter && d.start_url) {
@@ -357,12 +406,10 @@ export function routineEditor(
                     }
                 }
 
-                if (this.saveMethod === "POST" && d.redirect_url) {
+                if (d.redirect_url) {
                     window.location.href = d.redirect_url;
                     return;
                 }
-                this.saveNotice = "Сохранено";
-                setTimeout(() => (this.saveNotice = ""), 2500);
             } finally {
                 this.saving = false;
             }

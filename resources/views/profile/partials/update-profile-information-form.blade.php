@@ -84,28 +84,11 @@
                     Отправить письмо ещё раз
                 </button>
             </div>
-
-            @if (session('status') === 'verification-link-sent')
-            <p class="mt-1.5 text-xs font-semibold text-green-400">
-                Новая ссылка подтверждения отправлена на вашу почту.
-            </p>
-            @endif
             @endif
         </div>
 
         <div class="flex items-center gap-4">
             <x-primary-button>Сохранить</x-primary-button>
-
-            @if (session('status') === 'profile-updated')
-            <p
-                x-data="{ show: true }"
-                x-show="show"
-                x-transition
-                x-init="setTimeout(() => show = false, 2000)"
-                class="text-xs text-green-400 font-semibold">
-                Сохранено.
-            </p>
-            @endif
         </div>
     </form>
 </section>

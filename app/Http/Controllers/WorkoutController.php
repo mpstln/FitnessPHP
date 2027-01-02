@@ -14,7 +14,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -32,7 +31,6 @@ class WorkoutController extends Controller
         if ($existing) {
             if ($request->boolean('force')) {
                 $existing->delete();
-                Cache::store('file')->forget("user:{$request->user()->id}:active_workout_meta");
             } else {
                 return $request->wantsJson()
                     ? response()->json(['redirect_url' => route('workouts.active', $existing)])
@@ -96,11 +94,6 @@ class WorkoutController extends Controller
             'items' => $items,
             'processed_ops' => [],
         ]);
-
-        Cache::store('file')->put("user:{$request->user()->id}:active_workout_meta", [
-            'id' => $workout->id,
-            'started_at_ts' => $workout->started_at->timestamp,
-        ], 3600);
 
         return $request->wantsJson()
             ? response()->json(['redirect_url' => route('workouts.active', $workout)])
@@ -192,6 +185,7 @@ class WorkoutController extends Controller
         }
 
         $syncService->finishWorkout($workout, ! empty($validated['update_routine']));
+        session()->flash('status', 'Тренировка завершена');
 
         return response()->json([
             'redirect_url' => route('workouts.show', $workout),
@@ -220,6 +214,26 @@ class WorkoutController extends Controller
         }
 
         return redirect()->route('dashboard')->with('status', 'Тренировка удалена');
+    }
+
+    public function activeStatus(Request $request): JsonResponse
+    {
+        $workout = Workout::query()
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'in_progress')
+            ->latest('started_at')
+            ->first(['id', 'title', 'started_at']);
+
+        $active = $workout ? [
+            'id' => $workout->id,
+            'title' => $workout->title,
+            'started_at_ts' => $workout->started_at->timestamp,
+            'started_at_time' => $workout->started_at->format('H:i'),
+            'url' => route('workouts.active', $workout),
+        ] : null;
+
+        return response()->json(['active' => $active])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     public function download(Request $request, Workout $workout, IntervalsIcuService $intervals): Response

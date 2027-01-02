@@ -1,9 +1,5 @@
 <x-app-layout>
     <div class="page-wrap max-w-5xl" x-data="workoutReport(@js($workout->muscle_stats ?? []), @js($muscles))">
-        @if(session('status'))
-        <div class="alert-ok">{{ session('status') }}</div>
-        @endif
-
         <div class="row-between mb-4 flex-wrap gap-2">
             <a href="{{ route('dashboard') }}" class="link-blue">
                 <x-icon name="arrow-left" :size="16" /> На главную
@@ -65,7 +61,11 @@
                 @endphp
                 @if($setsCnt > 0)
                 <div class="panel mb-0 p-4">
-                    <div class="flex items-center gap-3 mb-3">
+                    <div
+                        class="flex items-center gap-3 mb-3 {{ !empty($item['exercise_id']) ? 'cursor-pointer group' : '' }}"
+                        @if(!empty($item['exercise_id']))
+                        @click="$dispatch('open-exercise-preview', { type: '{{ $item['exercise_type'] ?? 'base' }}', id: {{ (int) $item['exercise_id'] }} })"
+                        @endif>
                         <div class="rt-thumb !w-10 !h-10 !rounded-full shrink-0">
                             @if(!empty($item['preview_url']) && preg_match('/\.(mp4|webm)(\?.*)?$/i', $item['preview_url']))
                             <video src="{{ $item['preview_url'] }}" autoplay loop muted playsinline onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"></video>
@@ -78,7 +78,7 @@
                             @endif
                         </div>
                         <div class="min-w-0">
-                            <div class="font-bold text-sm text-gray-900 truncate">{{ $item['name'] }}</div>
+                            <div class="font-bold text-sm text-gray-900 truncate group-hover:text-sky-400 transition-colors">{{ $item['name'] }}</div>
                             <div class="text-xs text-gray-500 mt-0.5">
                                 {{ $setsCnt }} {{ $setsCnt === 1 ? 'подход' : ($setsCnt < 5 ? 'подхода' : 'подходов') }}
                             </div>

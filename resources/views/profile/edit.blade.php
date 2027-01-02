@@ -82,14 +82,6 @@
                         </div>
                     </div>
                     @endif
-
-                    @if(session('status') === 'watch-sync-queued')
-                    <p class="mt-3 text-xs text-sky-400 font-semibold">Команда синхронизации поставлена в очередь — часы обновят шаблоны при ближайшем опросе.</p>
-                    @endif
-
-                    @if(session('status') === 'watch-disconnected')
-                    <p class="mt-3 text-xs text-amber-400 font-semibold">Часы отвязаны, их API-ключ аннулирован.</p>
-                    @endif
                 </div>
             </div>
 
@@ -141,13 +133,6 @@
                             </button>
                             @endif
                         </div>
-
-                        @if(session('status') === 'intervals-updated')
-                        <p class="text-xs text-green-400 font-semibold">Настройки Intervals.icu сохранены (API Key зашифрован).</p>
-                        @endif
-                        @if(session('status') === 'intervals-disconnected')
-                        <p class="text-xs text-amber-400 font-semibold">Интеграция с Intervals.icu отключена.</p>
-                        @endif
                     </form>
                 </div>
             </div>

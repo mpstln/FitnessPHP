@@ -10,7 +10,6 @@ use App\Models\Workout;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -200,11 +199,6 @@ class CalendarController extends Controller
             'items' => $items,
             'processed_ops' => [],
         ]);
-
-        Cache::store('file')->put("user:{$request->user()->id}:active_workout_meta", [
-            'id' => $workout->id,
-            'started_at_ts' => $workout->started_at->timestamp,
-        ], 3600);
 
         return redirect()->route('workouts.active', $workout);
     }

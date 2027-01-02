@@ -167,13 +167,13 @@ class WatchApiController extends Controller
             $alreadyExisted = $workout !== null;
             if (! $workout) {
                 $clientStarted = Carbon::createFromTimestamp($startedTs, config('app.timezone'));
-                $startedAt = abs(now()->diffInSeconds($clientStarted, false)) > 120 ? now() : $clientStarted;
-
+                $isInvalidTime = ($clientStarted->isFuture() && $clientStarted->diffInSeconds(now()) > 120)
+                    || $clientStarted->lt(now()->subDay());
+                $startedAt = $isInvalidTime ? now() : $clientStarted;
                 $routineId = $payload['rid'] ?? ($payload['routine_id'] ?? null);
                 $routine = ! empty($routineId)
                     ? Routine::with('items.exerciseable')->where('user_id', $userId)->find($routineId)
                     : null;
-
                 if ($routine) {
                     $items = $this->buildItemsFromRoutine($userId, $routine, $startedTs);
                 } elseif (! empty($payload['ex']) && is_array($payload['ex'])) {
@@ -181,7 +181,6 @@ class WatchApiController extends Controller
                 } else {
                     $items = [];
                 }
-
                 $workout = Workout::create([
                     'user_id' => $userId,
                     'routine_id' => $routine?->id,
@@ -193,12 +192,6 @@ class WatchApiController extends Controller
                     'processed_ops' => [$opId],
                 ]);
             }
-
-            Cache::store('file')->put("user:{$userId}:active_workout_meta", [
-                'id' => $workout->id,
-                'started_at_ts' => $workout->started_at->timestamp,
-            ], 3600);
-
             $state = $syncService->formatState($workout);
             $resp = [
                 'id' => $workout->id,
@@ -219,10 +212,12 @@ class WatchApiController extends Controller
         }
 
         if ($type === 'WORKOUT_FINISH') {
+            $finishedTs = isset($payload['ft']) ? (int) $payload['ft'] : (isset($payload['finished_at_ts']) ? (int) $payload['finished_at_ts'] : null);
             $syncService->finishWorkout(
                 $workout,
                 ! empty($payload['update_routine']),
-                is_array($payload['hr'] ?? null) ? $payload['hr'] : []
+                is_array($payload['hr'] ?? null) ? $payload['hr'] : [],
+                $finishedTs
             );
 
             return response()->json(['id' => $workout->id, 'st' => 'completed']);

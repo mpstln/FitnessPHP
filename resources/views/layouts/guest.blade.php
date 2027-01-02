@@ -20,6 +20,8 @@
             {{ $slot }}
         </div>
     </div>
+    <x-exercise-preview-modal />
+    <x-toast-notifications />
 </body>
 
 </html>

@@ -234,7 +234,6 @@ background: var(--bg-sidebar); border-top: 1px solid var(--border-color);
 .mobile-bar a.active { color: var(--accent); }
 }
 @media (min-width: 901px) {
-    .m-backdrop, .m-backdrop-dark { padding-left: 264px; }
     .wk-rest-bar { left: calc(50% + 124px); }
 }
 @media (max-width: 768px) {

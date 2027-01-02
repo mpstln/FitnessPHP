@@ -41,6 +41,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/exercises/add-to-routine', [ExerciseController::class, 'addToRoutine'])->name('exercises.add-to-routine');
     Route::get('/exercises/{exercise:slug}', [ExerciseController::class, 'show'])->name('exercises.show');
     Route::patch('/exercises/{exercise:slug}', [ExerciseController::class, 'update'])->name('exercises.update');
+    Route::get('/routines-api/list', fn (Request $request) => $request->user()->routines()->orderBy('title')->get(['id', 'title']));
+    Route::get('/workouts-api/active-status', [WorkoutController::class, 'activeStatus'])->name('workouts.active-status');
 
     // Шаблоны тренировок
     Route::get('/routines', [RoutineController::class, 'index'])->name('routines.index');
@@ -55,7 +57,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Активные тренировки и журнал
     Route::post('/routines/{routine}/start', [WorkoutController::class, 'start'])->name('workouts.start');
-    Route::get('/workouts/{workout}/active', [WorkoutController::class, 'active'])->name('workouts.active');
+    Route::get('/workouts/{workout}/active', [WorkoutController::class, 'active'])
+        ->name('workouts.active')
+        ->missing(fn () => redirect()->route('dashboard'));
     Route::match(['get', 'post'], '/workouts/{workout}/sync', [WorkoutController::class, 'sync'])->name('workouts.sync');
     Route::post('/workouts/{workout}/command', [WorkoutController::class, 'command'])->name('workouts.command');
     Route::post('/workouts/{workout}/finish', [WorkoutController::class, 'finish'])->name('workouts.finish');

@@ -1,22 +1,36 @@
 <x-app-layout>
-    <div class="page-wrap" x-data="{ conflictRoutineAction: null, conflictId: {{ $activeWorkout?->id ?? 'null' }}, conflictTitle: @js($activeWorkout?->title ?? ''), conflictUrl: @js($activeWorkout ? route('workouts.active', $activeWorkout) : '') }">
-        @if(session('status'))
-        <div class="alert-ok">{{ session('status') }}</div>
-        @endif
-
-        @if($activeWorkout)
-        <div class="wk-banner">
+    <div
+        class="page-wrap"
+        x-data="{
+            conflictRoutineAction: null,
+            conflictId: {{ $activeWorkout?->id ?? 'null' }},
+            conflictTitle: @js($activeWorkout?->title ?? ''),
+            conflictStartedTime: @js($activeWorkout ? $activeWorkout->started_at->format('H:i') : ''),
+            conflictUrl: @js($activeWorkout ? route('workouts.active', $activeWorkout) : '')
+        }"
+        @workout-started.window="
+            conflictId = $event.detail.id;
+            conflictTitle = $event.detail.title;
+            conflictStartedTime = $event.detail.started_at_time;
+            conflictUrl = $event.detail.url;
+        "
+        @workout-stopped.window="
+            conflictId = null;
+            conflictTitle = '';
+            conflictStartedTime = '';
+            conflictUrl = '';
+        ">
+        <div x-show="conflictId !== null" x-cloak class="wk-banner">
             <div>
                 <div class="text-xs uppercase tracking-wider text-sky-400 font-bold">
-                    Идёт тренировка (начата {{ $activeWorkout->started_at->format('H:i') }})
+                    Идёт тренировка (начата <span x-text="conflictStartedTime"></span>)
                 </div>
-                <div class="text-lg font-extrabold mt-0.5">{{ $activeWorkout->title }}</div>
+                <div class="text-lg font-extrabold mt-0.5" x-text="conflictTitle"></div>
             </div>
-            <a href="{{ route('workouts.active', $activeWorkout) }}" class="btn btn-blue btn-pill">
+            <a :href="conflictUrl" class="btn btn-blue btn-pill">
                 <x-icon name="play" :size="14" /> Продолжить
             </a>
         </div>
-        @endif
 
         <div class="page-head">
             <h1 class="page-title">Главная</h1>
@@ -145,7 +159,11 @@
                             @php
                             $setsCnt = collect($exItem['sets'] ?? [])->filter(fn ($s) => ! empty($s['completed']))->count();
                             @endphp
-                            <div class="flex items-center gap-3">
+                            <div
+                                class="flex items-center gap-3 {{ !empty($exItem['exercise_id']) ? 'cursor-pointer hover:text-sky-400 transition-colors' : '' }}"
+                                @if(!empty($exItem['exercise_id']))
+                                @click="$dispatch('open-exercise-preview', { type: '{{ $exItem['exercise_type'] ?? 'base' }}', id: {{ (int) $exItem['exercise_id'] }} })"
+                                @endif>
                                 <div class="rt-thumb !w-10 !h-10 !rounded-full">
                                     @if(!empty($exItem['preview_url']) && preg_match('/\.(mp4|webm)(\?.*)?$/i', $exItem['preview_url']))
                                     <video src="{{ $exItem['preview_url'] }}" autoplay loop muted playsinline preload="auto" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"></video>

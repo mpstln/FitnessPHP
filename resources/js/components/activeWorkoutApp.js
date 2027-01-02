@@ -121,6 +121,31 @@ export function activeWorkoutApp(
                 if (this.outbox.length > 0) this.flushOutbox();
             });
 
+            window.addEventListener("exercise-updated", (e) => {
+                const u = e.detail;
+                if (!u) return;
+                let changed = false;
+                for (const item of this.items) {
+                    if (
+                        item.exercise_type === u.exercise_type &&
+                        Number(item.exercise_id) === Number(u.exercise_id)
+                    ) {
+                        item.name =
+                            u.exercise_type === "custom"
+                                ? `${u.name_ru} (моё)`
+                                : u.name_ru;
+                        item.short_name = u.short_name_ru || u.name_ru;
+                        item.preview_url = u.preview_url;
+                        item.primary_muscle = u.primary_muscle;
+                        item.secondary_muscles = u.secondary_muscles || [];
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    this.saveLocal();
+                }
+            });
+
             document.addEventListener("visibilitychange", () => {
                 if (document.visibilityState === "visible") {
                     if (this.outbox.length > 0) {
@@ -206,7 +231,7 @@ export function activeWorkoutApp(
                 });
 
                 if (res.status === 404) {
-                    this.clearLocalAndRedirect("/dashboard");
+                    this.clearLocalAndRedirect("/dashboard?watch_cancelled=1");
                     return;
                 }
 
@@ -521,18 +546,30 @@ export function activeWorkoutApp(
         },
 
         duplicateItem(i) {
-            const c = JSON.parse(JSON.stringify(this.items[i]));
-            c.uid = crypto.randomUUID();
+            const src = this.items[i];
+            if (!src) return;
+            const newUid = crypto.randomUUID();
+            const c = JSON.parse(JSON.stringify(src));
+            c.uid = newUid;
+            c.routine_item_id = null;
+            c.sets = (c.sets || []).map((s) => ({ ...s, completed: false }));
             this.items.splice(i + 1, 0, c);
-            this.syncFullItems();
+            this.enqueueCommand("EX_COPY", {
+                ex_uid: src.uid,
+                new_uid: newUid,
+            });
         },
 
         removeItem(i) {
-            if (this.exTimer.uid === this.items[i]?.uid) {
+            const target = this.items[i];
+            if (!target) return;
+            if (this.exTimer.uid === target.uid) {
                 this.resetExerciseTimer();
             }
             this.items.splice(i, 1);
-            this.syncFullItems();
+            this.enqueueCommand("EX_REMOVE", {
+                ex_uid: target.uid,
+            });
         },
 
         moveItem(from, to) {
@@ -627,9 +664,26 @@ export function activeWorkoutApp(
                 if (r.ok) {
                     this.customForm.name = "";
                     this.selectExercise(await r.json());
+                } else {
+                    window.dispatchEvent(
+                        new CustomEvent("toast", {
+                            detail: {
+                                message: "Не удалось создать упражнение",
+                                type: "error",
+                            },
+                        }),
+                    );
                 }
             } catch (e) {
-                alert("Нет интернета для создания нового упражнения.");
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message:
+                                "Нет подключения к интернету. Данные сохранены локально.",
+                            type: "error",
+                        },
+                    }),
+                );
             }
         },
 
@@ -694,7 +748,7 @@ export function activeWorkoutApp(
                     headers: { Accept: "application/json" },
                 });
                 if (res.status === 404) {
-                    this.clearLocalAndRedirect("/dashboard");
+                    this.clearLocalAndRedirect("/dashboard?watch_cancelled=1");
                     return;
                 }
                 if (!res.ok) return;
@@ -749,16 +803,32 @@ export function activeWorkoutApp(
                     }),
                 });
                 if (res.status === 404) {
-                    this.clearLocalAndRedirect("/dashboard");
+                    this.clearLocalAndRedirect("/dashboard?watch_cancelled=1");
                     return;
                 }
                 if (res.ok) {
                     const d = await res.json();
                     this.clearLocalAndRedirect(d.redirect_url);
+                    return;
                 }
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message:
+                                "Не удалось завершить тренировку. Попробуйте ещё раз.",
+                            type: "error",
+                        },
+                    }),
+                );
             } catch (e) {
-                alert(
-                    "Нет подключения к интернету. Все ваши подходы сохранены на телефоне — нажмите «Завершить» снова, когда появится сеть.",
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message:
+                                "Нет подключения к интернету. Данные сохранены локально.",
+                            type: "error",
+                        },
+                    }),
                 );
             } finally {
                 this.finishing = false;

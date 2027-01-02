@@ -4,12 +4,6 @@
         Мы отправили ссылку для подтверждения на <strong class="text-white">{{ Auth::user()->email }}</strong>. Перейдите по ней, чтобы открыть доступ к тренировкам.
     </p>
 
-    @if (session('status') == 'verification-link-sent')
-    <div class="alert-ok text-xs">
-        Новая ссылка подтверждения отправлена на вашу почту.
-    </div>
-    @endif
-
     <div class="stack-sm">
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf

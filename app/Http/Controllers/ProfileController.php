@@ -44,7 +44,7 @@ class ProfileController extends Controller
     {
         $this->getOrCreateWatchCode($request->user()->id, true);
 
-        return Redirect::route('profile.edit');
+        return Redirect::route('profile.edit')->with('status', 'Код подключения часов обновлён');
     }
 
     /**

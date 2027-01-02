@@ -7,10 +7,6 @@
             </a>
         </div>
 
-        @if(session('status'))
-        <div class="alert-ok">{{ session('status') }}</div>
-        @endif
-
         <div class="stack-md">
             @forelse($routines as $routine)
             <div class="panel mb-0 row-between">
